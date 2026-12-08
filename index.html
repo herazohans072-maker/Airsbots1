@@ -64,9 +64,10 @@ details{margin-top:8px}summary{font-size:12px;color:#8fdcff;cursor:pointer}
 <body>
 <h1>🤖 <span id="h1t">AirsBots · 3D animado</span></h1>
 <input type="file" id="fileFlow" accept="image/*" hidden>
-<div class="modes"><button id="md-anim" class="on">🎬 3D animado</button><button id="md-flow">🖼 Flow (imágenes)</button></div>
-<p class="sub only-anim">Claude escribe → ElevenLabs habla → el humano biomáquina lo anima en 3D → listo para Facebook. Sin generar imágenes.</p>
-<p class="sub only-flow">Claude escribe el guion y los prompts → tú generas las imágenes en Flow → la app arma el video con voz, subtítulos y música.</p>
+<div class="modes"><button id="md-anim" class="on">🎬 3D animado</button><button id="md-mix">🎞 Mixto 3D+Flow</button><button id="md-flow">🖼 Flow</button></div>
+<p class="sub only-pure">Claude escribe → ElevenLabs habla → el humano biomáquina lo anima en 3D → listo para Facebook. Sin generar imágenes.</p>
+<p class="sub only-mix">Claude escribe el guion y los prompts → tú generas las imágenes en Flow → el estudio 3D las muestra en pantallas holográficas con gráficas, subtítulos dinámicos y música.</p>
+<p class="sub only-fl">Claude escribe el guion y los prompts → tú generas las imágenes en Flow → la app arma el video con voz, subtítulos y música.</p>
 
 <div class="tabs">
   <button id="tb-crear" class="on">✨ Crear</button>
@@ -85,7 +86,7 @@ details{margin-top:8px}summary{font-size:12px;color:#8fdcff;cursor:pointer}
         <select id="tipo"><option value="mezcla">Mezcla de mis temáticas</option><option value="hogar">Hogar y productividad</option><option value="finanzas">Finanzas y trabajo</option><option value="nutricion">Nutrición y cocina</option><option value="salud">Salud, sol y agua</option><option value="desarrollo">Desarrollo personal y relaciones</option><option value="sostenible">Sostenibilidad y viajes</option><option value="tecnologia">Tecnología</option><option value="plantas">Plantas medicinales</option><option value="estacional">Cambios estacionales</option></select></div>
       <div><label>Cantidad</label><input id="cant" type="number" min="1" max="10" value="1"></div>
     </div>
-    <div class="only-anim"><label>Estilo del video</label>
+    <div class="only-pure"><label>Estilo del video</label>
     <select id="estilo"><option value="info">📊 Solo información (motion graphics + fotos, sin presentador)</option><option value="pres">🧍 Con presentador 3D</option></select></div>
     <label>Formato educativo</label>
     <select id="formato"><option value="libre">Libre (consejo o dato)</option><option value="mito">Mito vs realidad</option><option value="quiz">Pregunta antes de la respuesta (quiz)</option><option value="pasos">Paso a paso / checklist para guardar</option><option value="serie">Serie por tema (mini-curso)</option></select>
@@ -105,10 +106,10 @@ details{margin-top:8px}summary{font-size:12px;color:#8fdcff;cursor:pointer}
     </div>
     <div class="row" style="margin-top:12px">
       <button class="sec" id="btnGuion">📝 Solo guiones</button>
-      <button id="btnAuto" class="only-anim">🚀 Crear y producir todo</button>
+      <button id="btnAuto" class="only-pure">🚀 Crear y producir todo</button>
     </div>
     <div class="hint only-flow">Modo Flow: Claude crea el guion y un prompt de imagen por frase. Tú generas las imágenes en Flow, las subes en el Historial y la app arma el video con la voz, los subtítulos, la música y el logo.</div>
-    <div class="hint only-anim">“Crear y producir todo” hace guion, voz, video 3D, portada y textos de Facebook sin que toques nada más.</div>
+    <div class="hint only-pure">“Crear y producir todo” hace guion, voz, video 3D, portada y textos de Facebook sin que toques nada más.</div>
   </div>
 
   <div class="card">
@@ -258,9 +259,10 @@ const DB={db:null,
 };
 const newId=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 async function saveP(p){await DB.put('projects',p)}
-let MODO=ls.get('ab17_modo')==='flow'?'flow':'anim';
+let MODO=['flow','mix'].includes(ls.get('ab17_modo'))?ls.get('ab17_modo'):'anim';
+const modoOf=p=>p.modo==='flow'?'flow':p.modo==='mix'?'mix':'anim',isFl=p=>p.modo==='flow'||p.modo==='mix';
 async function allProjectsRaw(){return (await DB.all('projects')).sort((a,b)=>b.createdAt-a.createdAt)}
-async function allProjects(){return (await allProjectsRaw()).filter(p=>(p.modo==='flow'?'flow':'anim')===MODO)}
+async function allProjects(){return (await allProjectsRaw()).filter(p=>modoOf(p)===MODO)}
 const ANIMS=['flota','late','gira','rebota','tiembla','crece'],VTIPOS=['emoji','numero','barras','versus','dona','linea','lista','ninguno'];
 function limpiaEmoji(s){return Array.from(String(s||'').trim()).slice(0,8).join('')}
 function mkVisual(v){
@@ -274,17 +276,19 @@ function mkVisual(v){
   if(o.tipo==='numero'&&!o.valor)o.tipo='emoji';
   return o;
 }
-function mkProject(o,flow){
+function mkProject(o,flow,mix){
   if(flow)return mkProjectFlow(o);
-  let lineas=(o.lineas||[]).map(l=>({texto:String(l.texto||l.text||'').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim(),visual:mkVisual(l.visual),sfx:LINE_SFX.includes(l.sfx)?l.sfx:'',plano:l.plano==='escena'?'escena':'presentador',gesto:String(l.gesto||''),cab:String(l.cab||l.titular||'').replace(/<[^>]*>/g,'').trim().slice(0,32),foto:String(l.foto||'').replace(/[^\w\s-]/g,'').trim().slice(0,50),claves:(Array.isArray(l.claves)?l.claves:[]).slice(0,3).map(c=>typeof c==='string'?{w:c,e:''}:{w:String(c.w||c.p||''),e:limpiaEmoji(c.e||c.emoji)}).filter(c=>c.w)})).filter(l=>l.texto);
-  {let esc=0;lineas.forEach((l,i)=>{if(i===0||i>=lineas.length-2||(l.plano==='escena'&&(esc>=3||(i>0&&lineas[i-1].plano==='escena'))))l.plano='presentador';if(l.plano==='escena')esc++})}
+  let lineas=(o.lineas||[]).map(l=>({texto:String(l.texto||l.text||'').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim(),visual:mkVisual(l.visual),sfx:LINE_SFX.includes(l.sfx)?l.sfx:'',plano:l.plano==='escena'?'escena':'presentador',gesto:String(l.gesto||''),prompt:String(l.prompt||l.imagen||'').replace(/\s+/g,' ').trim(),cab:String(l.cab||l.titular||'').replace(/<[^>]*>/g,'').trim().slice(0,32),foto:String(l.foto||'').replace(/[^\w\s-]/g,'').trim().slice(0,50),claves:(Array.isArray(l.claves)?l.claves:[]).slice(0,3).map(c=>typeof c==='string'?{w:c,e:''}:{w:String(c.w||c.p||''),e:limpiaEmoji(c.e||c.emoji)}).filter(c=>c.w)})).filter(l=>l.texto);
+  {let esc=0;lineas.forEach((l,i)=>{if(i===0||i>=lineas.length-2||(l.plano==='escena'&&(esc>=(mix?5:3)||(i>0&&lineas[i-1].plano==='escena'))))l.plano='presentador';if(l.plano==='escena')esc++})}
   if(!lineas.length||!/airsbots/i.test(lineas[lineas.length-1].texto))lineas.push({texto:'Airsbots.',visual:mkVisual({tipo:'ninguno'}),sfx:'',plano:'presentador',gesto:'',claves:[]});
   else{lineas[lineas.length-1].texto='Airsbots.';lineas[lineas.length-1].sfx=''}
   let tags=Array.isArray(o.hashtags)?o.hashtags:String(o.hashtags||'').split(/\s+/);
   tags=tags.map(t=>String(t).trim().replace(/\s+/g,'')).filter(Boolean).map(t=>(t[0]==='#'?t:'#'+t).toLowerCase());
   if(!tags.includes('#airsbots'))tags.push('#airsbots');
   const amb=String(o.ambiente||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-  return {id:newId(),createdAt:Date.now(),tipo:'curiosidad',titulo:String(o.titulo||'Sin título').trim(),gancho:String(o.gancho||o.titulo||'').trim(),
+  if(mix)lineas.forEach(l=>{l.plano='escena'});
+  if(mix){lineas.forEach((l,i)=>{if(i===lineas.length-1)l.prompt='';else if(!l.prompt)l.prompt=l.texto+', escena cyberpunk cinematográfica'})}
+  return {id:newId(),createdAt:Date.now(),...(mix?{modo:'mix',portada:{prompt:String(((o.portada||{}).prompt)||'').trim()},imgCount:0,coverImg:false}:{}),tipo:'curiosidad',titulo:String(o.titulo||'Sin título').trim(),gancho:String(o.gancho||o.titulo||'').trim(),
     ambiente:AMBIENTES.includes(amb)?amb:AMBIENTES[Math.floor(Math.random()*AMBIENTES.length)],lineas,descripcion:String(o.descripcion||'').trim(),hashtags:tags,comentario:String(o.comentario||'').trim(),status:'pendiente',error:'',fav:false,dur:0,ext:''};
 }
 
@@ -402,17 +406,17 @@ function FORMATO_BLK(f,serie){
   return '';
 }
 async function generarGuiones(st,{tipo,cant,tema,amb,dur,formato,serie,estilo}){
-  estilo=estilo==='info'&&MODO!=='flow'?'info':'pres';
+  estilo=estilo==='info'&&MODO==='anim'?'info':'pres';
   formato=FORMATOS[formato]?formato:'libre';
   if(formato==='serie'&&serie){serie.nombre=serie.nombre||tema||'Serie';serie.total=clamp(parseInt(serie.total)||5,2,12);serie.desde=clamp(parseInt(serie.desde)||1,1,serie.total);cant=Math.min(cant,serie.total-serie.desde+1);serie.cant=cant}
   else if(formato==='serie')formato='libre';
-  const flow=MODO==='flow';
+  const flow=MODO==='flow',mix=MODO==='mix';
   const prev=await allProjectsRaw();
   const usados=prev.slice(0,80).map(p=>p.titulo).join(' | ')||'(ninguno todavía)';
   const favs=prev.filter(p=>p.fav).slice(0,8).map(p=>'"'+p.titulo+'" (gancho: '+p.gancho+')').join(' | ');
   const cat={mezcla:'una mezcla variada de las temáticas de la memoria',hogar:'organización del hogar y productividad',finanzas:'finanzas personales y trabajo',nutricion:'nutrición y cocina',salud:'salud y bienestar, exposición solar e hidratación/agua',desarrollo:'desarrollo personal y relaciones',sostenible:'sostenibilidad y viajes',tecnologia:'tecnología',plantas:'plantas medicinales',estacional:'cambios estacionales'}[tipo];
   const largo=dur==='corto'?'10 a 12 frases (texto narrado total cercano a 320 caracteres: entre 308 y 328)':'12 a 15 frases (texto narrado total cercano a 400 caracteres: entre 388 y 408)';
-  const system='Eres el guionista y community manager de una página de Facebook de videos cortos con consejos y datos prácticos, '+(flow?'ilustrados con imágenes cyberpunk generadas con IA':estilo==='info'?'hechos de motion graphics informativos (cifras, gráficas, listas) sobre fotos reales':'presentados por un humano biomáquina (mitad persona, mitad máquina) en un estudio 3D cyberpunk')+'. Respondes SIEMPRE y SOLO con JSON válido, sin texto antes ni después y sin bloques de código.\n\n=== MEMORIA DE LA PÁGINA ===\n'+st.memoria;
+  const system='Eres el guionista y community manager de una página de Facebook de videos cortos con consejos y datos prácticos, '+(flow?'ilustrados con imágenes cyberpunk generadas con IA':mix?'presentados por un humano biomáquina en un estudio 3D cyberpunk cuyas pantallas holográficas muestran imágenes generadas con IA':estilo==='info'?'hechos de motion graphics informativos (cifras, gráficas, listas) sobre fotos reales':'presentados por un humano biomáquina (mitad persona, mitad máquina) en un estudio 3D cyberpunk')+'. Respondes SIEMPRE y SOLO con JSON válido, sin texto antes ni después y sin bloques de código.\n\n=== MEMORIA DE LA PÁGINA ===\n'+st.memoria;
   const animBlk=`VISUALES (cada frase muestra un holograma o gráfica 3D junto al presentador; elige el que mejor ilustre lo que se dice)
 - "tipo":"emoji": un emoji grande. Campos: "emoji" (un solo emoji, p. ej. 🐙), "cantidad" (1 a 6, para mostrar varios iguales, p. ej. 3 corazones), "anim" (flota, late, gira, rebota, tiembla, crece). Úsalo en la mayoría de frases y varía emoji y animación.
 - "tipo":"numero": una cifra que cuenta hacia arriba. Campos: "valor" (solo número o cifra corta, p. ej. "3", "100", "37"), "etiqueta" (qué cuenta, p. ej. "corazones"). Úsalo cuando se diga una cifra importante (máximo 2 veces).
@@ -466,7 +470,7 @@ REGLAS DEL GUION
 - No repitas temas ya usados. Títulos ya usados: ${usados}
 ${favs?'- Estilos que gustaron mucho (inspírate sin copiar): '+favs:''}
 
-${flow?flowBlk:estilo==='info'?infoBlk:animBlk}
+${flow?flowBlk:mix?animBlk+'\n\n'+MIX_BLK():estilo==='info'?infoBlk:animBlk}
 
 PUBLICACIÓN EN FACEBOOK
 - "gancho": texto de PORTADA, de 3 a 7 palabras, en MAYÚSCULAS, que genere curiosidad sin revelar la respuesta.
@@ -475,11 +479,11 @@ PUBLICACIÓN EN FACEBOOK
 - "comentario": una pregunta corta para dejar como primer comentario.
 
 FORMATO DE RESPUESTA (solo este JSON):
-${flow?flowFmt:estilo==='info'?infoFmt:animFmt}`;
+${flow?flowFmt:mix?animFmt.replace(/"texto":"\.\.\.","visual"/g,'"texto":"...","prompt":"...","visual"').replace('"lineas":[','"portada":{"prompt":"..."},"lineas":['):estilo==='info'?infoFmt:animFmt}`;
   const j=await claudeJSON(system,user,st);
   const arr=j.proyectos||j.projects||[];
   const out=[];
-  for(let q=0;q<Math.min(arr.length,cant);q++){const o=arr[q],p=mkProject(o,flow);if(!flow&&amb!=='auto')p.ambiente=amb;p.formato=formato;if(estilo==='info'){p.estilo='info';p.lineas.forEach(l=>{l.plano='escena'})}
+  for(let q=0;q<Math.min(arr.length,cant);q++){const o=arr[q],p=mkProject(o,flow,mix);if(!flow&&amb!=='auto')p.ambiente=amb;p.formato=formato;if(estilo==='info'){p.estilo='info';p.lineas.forEach(l=>{l.plano='escena'})}
     if(formato==='serie'&&serie){p.serie={nombre:serie.nombre,n:serie.desde+q,total:serie.total};const pt=String(o.serie_titulo||'').trim();if(pt)p.titulo=pt;p.titulo='P'+p.serie.n+'/'+serie.total+' · '+p.titulo;p.serieId=serie.nombre.toLowerCase().replace(/\s+/g,'-')}
     if(p.lineas.length>=4)out.push(p)}
   if(!out.length)throw new Error('Claude no devolvió guiones utilizables.');
@@ -1260,8 +1264,20 @@ function stickerTex(G,e){
   if(G.stk[e])return G.stk[e];const c=cvn(192,192),x=c.getContext('2d');x.textAlign='center';x.textBaseline='middle';x.font='128px '+EMO;x.shadowColor='rgba(255,255,255,.7)';x.shadowBlur=18;x.fillText(e,96,102);
   return G.stk[e]=G.gl.texture(c);
 }
-function drawHoloTex(R,seg,lt,t){
+function drawHoloTex(R,seg,lt,t,idx){
   const G=R.gl3,g=G.hg,th=R.th,W=768;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,W,W);
+  const M=R.mix,im=M&&(idx<0?(M.cover||M.imgs[0]):M.imgs[Math.min(idx,M.imgs.length-1)]);
+  if(im){
+    g.save();g.beginPath();g.roundRect(10,10,W-20,W-20,34);g.clip();
+    const z=1.06+.1*clamp(lt/3,0,1),s=Math.max(W/im.width,W/im.height)*z,w=im.width*s,h=im.height*s;
+    g.drawImage(im,(W-w)/2+Math.sin(t*.5)*10,(W-h)/2+Math.cos(t*.4)*8,w,h);
+    const v=seg.visual,data=v&&['numero','dona','barras','linea','versus','lista'].includes(v.tipo);
+    if(data){const gr=g.createLinearGradient(0,W*.18,0,W);gr.addColorStop(0,'rgba(3,10,26,0)');gr.addColorStop(.55,'rgba(3,10,26,.7)');gr.addColorStop(1,'rgba(3,10,26,.82)');g.fillStyle=gr;g.fillRect(0,0,W,W)}
+    g.globalAlpha=.07;g.fillStyle=th.ac;for(let y=((t*40)%12);y<W;y+=12)g.fillRect(14,y,W-28,2);g.globalAlpha=1;g.restore();
+    g.strokeStyle=th.ac;g.globalAlpha=.9;g.lineWidth=5;g.beginPath();g.roundRect(10,10,W-20,W-20,34);g.stroke();g.globalAlpha=1;
+    if(data){g.save();g.translate(W/2,W*.56);g.scale(.62,.62);drawVisual(g,th,Object.assign({},v,{nopad:true}),lt,t,0,0);g.restore()}
+    return;
+  }
   g.fillStyle='rgba(4,16,36,.62)';g.beginPath();g.roundRect(10,10,W-20,W-20,34);g.fill();
   g.strokeStyle=th.ac;g.globalAlpha=.8;g.lineWidth=4;g.stroke();g.globalAlpha=.07;g.fillStyle=th.ac;for(let y=((t*40)%12);y<W;y+=12)g.fillRect(14,y,W-28,2);g.globalAlpha=1;
   const s=.66;g.save();g.translate(W/2,W/2-18);g.scale(s,s);
@@ -1290,7 +1306,7 @@ function layout(seg){
 function beatInfo(R,t){if(!R.bpm)return {pulse:0,n:0};const b=(t+R.cover)*R.bpm/60,n=Math.floor(b);return {pulse:Math.exp(-(b-n)*5),n}}
 const ALT={general:'medio',medio:'general',cerca:'medio'};
 function planShot(R,seg,i,lt,cover){
-  if(cover)return {sg:Object.assign({},seg,{shot:'medio',trans:0,plano:'presentador'}),cl:lt,age:9};
+  if(cover)return {sg:Object.assign({},seg,R.mix?{shot:'escena',trans:0,plano:'escena'}:{shot:'medio',trans:0,plano:'presentador'}),cl:lt,age:9};
   let sg=seg,cl=lt,age=9;const dur=seg.end-seg.start,bs=R.bpm?60/R.bpm:.6,snap=x=>{if(!R.bpm)return x;const b0=seg.start+R.cover;return Math.ceil((b0+x)/bs)*bs-b0};
   if(seg.plano==='escena')return {sg,cl,age};
   let cuts=[];
@@ -1307,7 +1323,7 @@ function render3D(R,i,lt,t,sim,cover){
   const G=R.gl3,gl=G.gl,th=R.th,seg=R.segs[i],lite=R.nivel===0,prog=cover?.6:clamp(lt/(seg.end-seg.start+R.gap),0,1);
   const bt=beatInfo(R,t),ps=planShot(R,seg,i,lt,cover),sg=ps.sg;R.cutAge=ps.age;R.pulse=bt.pulse;
   const cdur=Math.max(.6,seg.end-seg.start+R.gap-(lt-ps.cl)),prog2=cover?.6:clamp(ps.cl/cdur,0,1);
-  const cam=shotCam(sg,prog2,ps.cl,t,i,.22*Math.exp(-ps.age*9)-.018*bt.pulse+(i===0&&lt<.4?.35*(1-lt/.4):0)),L=layout(sg),hasHolo=!!L.holo&&sg.visual&&(sg.visual.tipo!=='ninguno'||sg.plano==='escena');
+  const cam=shotCam(sg,prog2,ps.cl,t,i,.22*Math.exp(-ps.age*9)-.018*bt.pulse+(i===0&&lt<.4?.35*(1-lt/.4):0)),L=layout(sg),hasHolo=!!L.holo&&sg.visual&&(sg.visual.tipo!=='ninguno'||sg.plano==='escena'||!!R.mix);
   gl.begin(th,cam.eye,cam.tg,cam.fov,t,i);
   // cielo, suelo, muro
   gl.draw('sphere',M4.S(70),{mode:6,front:true,nodepth:true,spk:th.stars===undefined?.9:th.stars});
@@ -1336,8 +1352,8 @@ function render3D(R,i,lt,t,sim,cover){
   }
   // holograma
   if(hasHolo){
-    drawHoloTex(R,sg,lt,t);gl.upload(G.holoTex,G.hc);
-    const e=Math.max(.01,backOut(clamp(lt/.55,0,1))),hs=L.hs*e,yaw=-sg.side*.28*(sg.plano==='escena'?0:1)+(sg.plano==='escena'?Math.sin(t*.8)*.12:0);
+    drawHoloTex(R,sg,lt,t,cover?-1:i);gl.upload(G.holoTex,G.hc);
+    const e=Math.max(.01,backOut(clamp(lt/.55,0,1))),hs=L.hs*e*(R.mix?(sg.plano==='escena'?1.3:1.22):1),yaw=-sg.side*.28*(sg.plano==='escena'?0:1)+(sg.plano==='escena'?Math.sin(t*.8)*.12:0);
     const M=X4(M4.T(L.holo[0],L.holo[1]+Math.sin(t*1.5)*.04,L.holo[2]),M4.RY(yaw));
     gl.draw('quad',X4(M,M4.S(hs,hs,1)),{mode:4,tex:G.holoTex,a:.96,blend:1,nocull:true,c:'#ffffff'});
     holoFrame(gl,th,X4(M,M4.S(hs,hs,1)),1,1,.9);
@@ -1626,8 +1642,15 @@ $('imgGal').addEventListener('click',async ev=>{
 /* =================== MODO FLOW: guion + prompts, imágenes subidas por el usuario =================== */
 const FLOW_SUF='. Formato vertical 9:16, estilo cyberpunk cinematográfico, luces neón azul y naranja, ultra detallado, sin texto ni letras, parte inferior algo despejada para los subtítulos.';
 const flowN=p=>Math.max(1,p.lineas.length-1);
-const promptLinea=l=>String(l.prompt||'').replace(/[.\s]+$/,'')+FLOW_SUF;
-const promptCover=p=>String((p.portada&&p.portada.prompt)||p.gancho||p.titulo).replace(/[.\s]+$/,'')+'. Formato vertical 9:16, estilo cyberpunk cinematográfico, luces neón azul y naranja, ultra detallado, composición de portada de alto impacto, sujeto grande y centrado, primer plano dramático, sin texto ni letras, parte inferior algo despejada.';
+const MIX_SUF='. Imagen cuadrada 1:1, estilo cyberpunk cinematográfico, luces neón azul y naranja, ultra detallado, sujeto principal grande y centrado con bordes despejados, sin texto ni letras.';
+const promptLinea=(l,mix)=>String(l.prompt||'').replace(/[.\s]+$/,'')+(mix?MIX_SUF:FLOW_SUF);
+function MIX_BLK(){return `PROMPTS DE IMAGEN (las pantallas holográficas del estudio 3D mostrarán una imagen por frase que el usuario generará después en Flow; las imágenes se ven en un recuadro cuadrado, así que el sujeto debe quedar grande y centrado)
+- Añade a CADA línea (menos la última, "Airsbots.") el campo "prompt": descripción en español de la imagen que ilustra EXACTAMENTE lo que dice esa frase: sujeto principal concreto y centrado, acción y entorno. Varía el plano. Estilo cyberpunk cinematográfico con neón azul y naranja. Máximo 240 caracteres. Sin texto ni letras dentro de la imagen y sin nombres de personas reales ni marcas.
+- Si varias frases hablan del mismo sujeto, descríbelo igual en todas para que se vea coherente.
+- Añade en el proyecto "portada":{"prompt":"..."}: UNA imagen impactante del tema (sujeto grande y centrado, primer plano dramático, neón azul y naranja, sin texto).
+- ESTE VIDEO NO LLEVA PRESENTADOR: es 100% informativo. Pon "plano":"escena" en TODAS las frases (la pantalla holográfica con la imagen se ve enorme y la información es la protagonista); ignora "gesto". Cada frase debe aportar un dato concreto. En las frases con cifra o porcentaje, el visual (numero, dona, barras…) se superpone sobre la imagen: elige visual "emoji" o "ninguno" cuando la imagen ya lo explica.`}
+const promptCoverM=p=>String((p.portada&&p.portada.prompt)||p.gancho||p.titulo).replace(/[.\s]+$/,'')+'. Imagen cuadrada 1:1, estilo cyberpunk cinematográfico, luces neón azul y naranja, composición de portada de alto impacto, sujeto grande y centrado, sin texto ni letras.';
+const promptCover=p=>p.modo==='mix'?promptCoverM(p):String((p.portada&&p.portada.prompt)||p.gancho||p.titulo).replace(/[.\s]+$/,'')+'. Formato vertical 9:16, estilo cyberpunk cinematográfico, luces neón azul y naranja, ultra detallado, composición de portada de alto impacto, sujeto grande y centrado, primer plano dramático, sin texto ni letras, parte inferior algo despejada.';
 function FLOW_BLK(){return `PROMPTS DE IMAGEN (cada frase se ilustra con UNA imagen que el usuario generará después en Flow; el video cambia de imagen en cada frase)
 - "prompt": descripción en español de la imagen que ilustra EXACTAMENTE lo que dice esa frase: sujeto principal grande y concreto, acción, entorno y tipo de plano (primer plano, picado, gran angular…). Varía el plano entre frases. Estilo cyberpunk cinematográfico con neón azul y naranja. Máximo 260 caracteres. Sin texto ni letras dentro de la imagen y sin nombres de personas reales ni marcas.
 - Si varias frases hablan del mismo sujeto, descríbelo igual en todas para que se vea coherente.
@@ -1789,7 +1812,7 @@ $('btnPlanGen').onclick=async()=>{
       const ps=await generarGuiones(st,opt);for(const p of ps)await saveP(p);
       r.hecho=true;n++;savePlan();renderPlan();renderHist();updPend();
     }
-    log('✔ '+n+' guion(es) del plan creados.','ok');if(MODO==='flow')tab('hist');
+    log('✔ '+n+' guion(es) del plan creados.','ok');if(MODO!=='anim')tab('hist');
   }catch(e){log('✖ '+e.message+' (lo ya creado se conserva; vuelve a pulsar para seguir)','bad')}
   setBusy(false);renderPlan();updPend();
 };
@@ -1955,12 +1978,13 @@ async function recordProject(p,recs,st,fxb,musicBuf){
     });
     addFx('impacto',segs[last].start);
     const total=COVER+segs[last].end+2.2;
-    let gl3=null,flowImgs=null,infoF=null;if(p.modo==='flow')flowImgs=await loadFlowImgs(p);else if(p.estilo==='info')infoF=await loadInfoFotos(p,st);else try{gl3=initGL3D(Wp,Hp,p.ambiente);gl3.c.addEventListener('webglcontextlost',e=>{e.preventDefault();R.gl3=null})}catch(e){log('⚠ No pude activar el 3D en este dispositivo ('+e.message+'). Se usa el modo 2D.','bad')}
+    let gl3=null,flowImgs=null,infoF=null,mixI=null;if(p.modo==='mix')mixI=await loadFlowImgs(p);if(p.modo==='flow')flowImgs=await loadFlowImgs(p);else if(p.estilo==='info')infoF=await loadInfoFotos(p,st);else try{gl3=initGL3D(Wp,Hp,p.ambiente);gl3.c.addEventListener('webglcontextlost',e=>{e.preventDefault();R.gl3=null})}catch(e){log('⚠ No pude activar el 3D en este dispositivo ('+e.message+'). Se usa el modo 2D.','bad')}
     segs.forEach((s,i)=>prepSeg(s,p.lineas[i],i,i?segs[i-1].plano:'presentador',segs.length));
     if(p.estilo==='info')segs.forEach(s=>{s.trans=0});
+    if(p.modo==='mix')segs.forEach((s,i)=>{if(i<segs.length-1){s.plano='escena';s.shot='escena';s.trans=0}});
     segs.forEach((s,i)=>{if(i>0&&s.trans&&nivel>=0)addFx('whoosh',s.start-.08)});
     let bpm=0;if(st.musicVol>0&&st.musicSrc!=='file'){try{const mm=await makeMusic(COVER+segs[last].end+2.4,p.ambiente,hashId(p.id));musicBuf=mm.buf;bpm=mm.bpm}catch(e){log('⚠ No pude crear la música: '+e.message,'bad')}}
-    const R={info:infoF?{fotos:infoF}:null,flow:flowImgs,bpm,cover:COVER,gl3,amb:p.ambiente,g,k,cv,bg,th,nivel,segs,gap:st.gap,P:p,fxo:mkFX(),logo:lg.im,logoBG:lg.bg,total:total-COVER};
+    const R={mix:mixI,info:infoF?{fotos:infoF}:null,flow:flowImgs,bpm,cover:COVER,gl3,amb:p.ambiente,g,k,cv,bg,th,nivel,segs,gap:st.gap,P:p,fxo:mkFX(),logo:lg.im,logoBG:lg.bg,total:total-COVER};
     const sim={t:0,talk:0,mouth:0,blink:0,brow:0,exc:0};let lastT=0;const blinks=[];{const Rr=rnd(7);let a=1.2;for(let i=0;i<20;i++){blinks.push(a);a+=2.4+Rr()*1.3}}
     let ultimoT=0,lentoAcum=33,bajado=false;
     function draw(t){
@@ -2023,7 +2047,7 @@ async function produce(id){
     if(!st.elevenKey)throw new Error('Falta la API Key de ElevenLabs (Ajustes).');
     if(!st.voice)throw new Error('Falta el Voice ID (Ajustes).');
     const recs=[];
-    if(p.modo==='flow'&&(p.imgCount||0)<flowN(p))throw new Error('Faltan imágenes: sube las '+flowN(p)+' imágenes en el Historial antes de producir.');
+    if(isFl(p)&&(p.imgCount||0)<flowN(p))throw new Error('Faltan imágenes: sube las '+flowN(p)+' imágenes en el Historial antes de producir.');
     for(let i=0;i<p.lineas.length;i++){
       const ln=p.lineas[i],key=id+':'+i;
       let rec=await DB.get('audio',key);
@@ -2059,8 +2083,8 @@ async function runQueue(onlyIds){
     await ensureAudio();try{await document.fonts.load('900 50px Poppins');await document.fonts.load('800 50px Poppins')}catch(e){}
     let list=(await allProjects()).filter(p=>p.status!=='listo').reverse();
     if(onlyIds)list=list.filter(p=>onlyIds.includes(p.id));
-    if(MODO==='flow'){const sin=list.filter(p=>(p.imgCount||0)<flowN(p));if(sin.length)log('ℹ '+sin.length+' proyecto(s) Flow aún no tienen todas sus imágenes (sube las imágenes en el Historial).');list=list.filter(p=>(p.imgCount||0)>=flowN(p))}
-    if(!list.length)log(MODO==='flow'?'No hay videos listos para producir (faltan imágenes).':'No hay videos pendientes.');
+    if(MODO!=='anim'){const sin=list.filter(p=>(p.imgCount||0)<flowN(p));if(sin.length)log('ℹ '+sin.length+' proyecto(s) Flow aún no tienen todas sus imágenes (sube las imágenes en el Historial).');list=list.filter(p=>(p.imgCount||0)>=flowN(p))}
+    if(!list.length)log(MODO!=='anim'?'No hay videos listos para producir (faltan imágenes).':'No hay videos pendientes.');
     let n=0;for(const p of list){n++;log('▶ ('+n+'/'+list.length+') '+p.titulo);setBar(0);await produce(p.id)}
     if(list.length)log('🎉 Cola terminada. Mira el Historial para descargar y copiar los textos.','ok');
   }catch(e){log('✖ '+e.message,'bad')}
@@ -2079,7 +2103,7 @@ async function crearGuiones(){
     const ps=await generarGuiones(st,opt);
     for(const p of ps)await saveP(p);
     log('✔ '+ps.length+' guion(es) creados: '+ps.map(p=>'“'+p.titulo+'”').join(', '),'ok');
-    renderHist();updPend();if(MODO==='flow'){log('➡ Ahora ve a 📚 Historial: copia los prompts a Flow, sube las imágenes y produce.','ok');tab('hist')}return ps;
+    renderHist();updPend();if(MODO!=='anim'){log('➡ Ahora ve a 📚 Historial: copia los prompts a Flow, sube las imágenes y produce.','ok');tab('hist')}return ps;
   }catch(e){log('✖ '+e.message,'bad');return null}
 }
 $('btnGuion').onclick=async()=>{setBusy(true);await crearGuiones();setBusy(false);updPend()};
@@ -2093,14 +2117,14 @@ async function renderHist(){
   urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
   const all=await allProjects(),vids=new Map((await DB.all('videos')).map(v=>[v.id,v]));
   const list=all.filter(p=>filtro==='todos'||(filtro==='listo'&&p.status==='listo')||(filtro==='pend'&&p.status!=='listo')||(filtro==='fav'&&p.fav));
-  const box=$('hist'),fx=new Map();for(const p of list)if(p.modo==='flow')fx.set(p.id,await flowBox(p,urls));
+  const box=$('hist'),fx=new Map();for(const p of list)if(isFl(p))fx.set(p.id,await flowBox(p,urls));
   if(!list.length){box.innerHTML='<div class="card hint">Aquí aparecerán todos tus proyectos. Ve a ✨ Crear.</div>';return}
   box.innerHTML=list.map(p=>{
-    const v=vids.get(p.id);let img='<div class="none">'+(p.modo==='flow'?'🖼':'🎬')+'</div>';
+    const v=vids.get(p.id);let img='<div class="none">'+(p.modo==='flow'?'🖼':p.modo==='mix'?'🎞':'🎬')+'</div>';
     if(v&&v.cover){const u=URL.createObjectURL(v.cover);urls.push(u);img='<img src="'+u+'" alt="portada">'}
     const acts=p.status==='listo'
       ?'<button class="sm" data-a="ver">▶ Ver</button><button class="sm" data-a="dl">⬇ Video</button><button class="sm" data-a="cover">🖼 Portada</button><button class="sm" data-a="copy">📋 Copiar texto FB</button><button class="sm" data-a="share">📤 Compartir</button><button class="sm" data-a="redo">↻ Regrabar</button>'
-      :(p.modo==='flow'&&(p.imgCount||0)<flowN(p)?'<button class="sm" disabled>▶ Producir (faltan '+(flowN(p)-(p.imgCount||0))+' imágenes)</button>':'<button class="sm" data-a="prod" style="background:linear-gradient(135deg,#ff7a1a,#ff4f7b)">▶ Producir</button>');
+      :(isFl(p)&&(p.imgCount||0)<flowN(p)?'<button class="sm" disabled>▶ Producir (faltan '+(flowN(p)-(p.imgCount||0))+' imágenes)</button>':'<button class="sm" data-a="prod" style="background:linear-gradient(135deg,#ff7a1a,#ff4f7b)">▶ Producir</button>');
     return '<div class="card" data-id="'+p.id+'"><div class="proj"><div class="ph">'+img+'</div><div class="pm"><div class="t">'+(p.fav?'★ ':'')+esc(p.titulo)+'</div>'
      +(p.estilo==='info'?'<span class="tag">📊 Información</span>':'')+(p.formato&&p.formato!=='libre'?'<span class="tag">'+esc(FORMATOS[p.formato]||p.formato)+'</span>':'')+(p.serie?'<span class="tag">📚 '+esc(p.serie.nombre)+' '+p.serie.n+'/'+p.serie.total+'</span>':'')+'<span class="tag">'+esc(p.ambiente)+'</span><span class="tag st-'+p.status+'">'+ST_TXT[p.status]+(p.status==='listo'?' · '+p.dur.toFixed(0)+' s':'')+'</span>'
      +(p.error?'<div class="hint" style="color:var(--bad)">'+esc(p.error)+'</div>':'')
@@ -2120,8 +2144,8 @@ $('hist').addEventListener('click',async ev=>{
   if(a==='del'){if(!confirm('¿Borrar “'+p.titulo+'” y su video?'))return;await DB.del('projects',id);await DB.del('videos',id);for(let i=0;i<p.lineas.length;i++){await DB.del('audio',id+':'+i);await DB.del('audio',fKey(id,i))}await DB.del('audio',fKey(id,'c'));renderHist();updPend();return}
   if(a==='fav'){p.fav=!p.fav;await saveP(p);renderHist();return}
   if(a==='prod'||a==='redo'){if(a==='redo'){p.status='pendiente';await saveP(p)}await ensureAudio();await runQueue([id]);updPend();return}
-  if(a==='fall')return copy(p.lineas.slice(0,-1).map((l,i)=>(i+1)+'. '+promptLinea(l)).join('\n\n'),'Prompts copiados ✔ ('+flowN(p)+')');
-  if(a==='fone')return copy(promptLinea(p.lineas[+b.dataset.i]),'Prompt '+(+b.dataset.i+1)+' copiado ✔');
+  if(a==='fall')return copy(p.lineas.slice(0,-1).map((l,i)=>(i+1)+'. '+promptLinea(l,p.modo==='mix')).join('\n\n'),'Prompts copiados ✔ ('+flowN(p)+')');
+  if(a==='fone')return copy(promptLinea(p.lineas[+b.dataset.i],p.modo==='mix'),'Prompt '+(+b.dataset.i+1)+' copiado ✔');
   if(a==='fcover')return copy(promptCover(p),'Prompt de portada copiado ✔');
   if(a==='fup'||a==='fslot'||a==='fupc'){flowTarget={id,mode:a==='fup'?'all':a==='fslot'?'slot':'cover',i:+b.dataset.i};const fi=$('fileFlow');fi.multiple=a==='fup';fi.click();return}
   if(a==='copy')return copy((p.descripcion?p.descripcion+'\n\n':'')+p.hashtags.join(' '),'Texto de Facebook copiado ✔');
@@ -2140,16 +2164,17 @@ document.querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{filtro=b.
 function tab(n){for(const [t,id] of [['crear','p-crear'],['img','p-img'],['hist','p-hist'],['aj','p-aj']]){$(id).classList.toggle('hide',t!==n);$('tb-'+t).classList.toggle('on',t===n)}if(n==='hist')renderHist();if(n==='img')renderImgs();if(n==='aj'){updStorage();infoMusica();infoSfx()}window.scrollTo(0,0)}
 $('tb-crear').onclick=()=>tab('crear');$('tb-hist').onclick=()=>tab('hist');$('tb-img').onclick=()=>tab('img');$('tb-aj').onclick=()=>tab('aj');
 function setModo(m,noRender){
-  MODO=m==='flow'?'flow':'anim';ls.set('ab17_modo',MODO);
-  document.body.classList.toggle('modo-flow',MODO==='flow');document.body.classList.toggle('modo-anim',MODO!=='flow');
-  $('md-anim').classList.toggle('on',MODO==='anim');$('md-flow').classList.toggle('on',MODO==='flow');
-  $('h1t').textContent=MODO==='flow'?'AirsBots · Flow (imágenes)':'AirsBots · 3D animado';
-  $('btnGuion').textContent=MODO==='flow'?'📝 Crear guiones y prompts':'📝 Solo guiones';
-  $('btnCont').textContent=MODO==='flow'?'▶ Producir los que ya tienen imágenes':'▶ Continuar pendientes';
-  $('histTitle').textContent=MODO==='flow'?'📚 Historial · Flow':'📚 Historial · 3D animado';
+  MODO=m==='flow'?'flow':m==='mix'?'mix':'anim';ls.set('ab17_modo',MODO);
+  for(const k of ['flow','mix','anim'])document.body.classList.toggle('modo-'+k,MODO===k);
+  document.body.classList.toggle('modo-nf',MODO==='anim');
+  $('md-anim').classList.toggle('on',MODO==='anim');$('md-flow').classList.toggle('on',MODO==='flow');$('md-mix').classList.toggle('on',MODO==='mix');
+  $('h1t').textContent=MODO==='flow'?'AirsBots · Flow (imágenes)':MODO==='mix'?'AirsBots · Mixto 3D + Flow':'AirsBots · 3D animado';
+  $('btnGuion').textContent=MODO!=='anim'?'📝 Crear guiones y prompts':'📝 Solo guiones';
+  $('btnCont').textContent=MODO!=='anim'?'▶ Producir los que ya tienen imágenes':'▶ Continuar pendientes';
+  $('histTitle').textContent=MODO==='flow'?'📚 Historial · Flow':MODO==='mix'?'📚 Historial · Mixto':'📚 Historial · 3D animado';
   if(!noRender){renderHist();updPend()}
 }
-$('md-anim').onclick=()=>setModo('anim');$('md-flow').onclick=()=>setModo('flow');
+$('md-anim').onclick=()=>setModo('anim');$('md-flow').onclick=()=>setModo('flow');$('md-mix').onclick=()=>setModo('mix');
 (async function init(){
   setModo(MODO,true);loadSettings();for(const id of ['tipo','cant','tema','dur','amb','estilo']){const v=ls.get('ab17c_'+id);if(v!==null)$(id).value=v}
   try{await DB.open()}catch(e){log('No pude abrir el almacenamiento del navegador: '+e.message,'bad');return}
