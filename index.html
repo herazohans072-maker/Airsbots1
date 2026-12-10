@@ -46,6 +46,8 @@ canvas#cv{width:50%;max-width:240px;border-radius:12px;border:1px solid var(--li
 .ph video{width:130px}
 .pm{flex:1;min-width:0}
 .pm .t{font-weight:700;font-size:14px;margin-bottom:4px;word-break:break-word}
+.srvp{margin:6px 0}.srvp .bar{height:8px;border-radius:6px;background:#14274a;overflow:hidden}.srvp .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7a5cff,#00e5ff);transition:width .6s}.srvp .t{font-size:12px;margin-top:4px;color:#9fd8ff}.srvp.wait .bar i{width:100%;opacity:.25;animation:srvw 1.4s infinite}@keyframes srvw{50%{opacity:.6}}
+#srvPanel{font-size:12.5px;line-height:1.5}
 .tag{display:inline-block;font-size:10.5px;background:#14274a;border-radius:8px;padding:3px 7px;margin:0 4px 4px 0;color:#bfe8ff}
 .st-listo{background:#12402f;color:var(--ok)}.st-error{background:#4a1d33;color:var(--bad)}.st-produciendo{background:#3a3010;color:var(--warn)}.st-pendiente{background:#1a2a52;color:#b9d4ff}
 .modes{display:flex;gap:8px;margin:0 0 10px}.modes button{flex:1;background:#101b36;color:#9fb3d9;border:2px solid #1e2c52;border-radius:12px;padding:10px 6px;font-weight:800;font-size:13px}.modes button.on{background:linear-gradient(135deg,#00b8ff,#7a5cff);color:#fff;border-color:#5fd4ff}
@@ -112,6 +114,19 @@ details{margin-top:8px}summary{font-size:12px;color:#8fdcff;cursor:pointer}
   </div>
 
   <div class="card">
+    <h2>📄 Guiones desde archivo (Gemini u otra IA)</h2>
+    <div class="hint"><b>1.</b> Elige arriba el tipo, la cantidad, el tema y el formato. <b>2.</b> Toca “Copiar plantilla” y pégala en Gemini. <b>3.</b> Guarda su respuesta como archivo .txt (o cópiala) y cárgala aquí. Sin gastar API.</div>
+    <div class="row" style="margin-top:8px"><button class="sec" id="btnTplCopy">📋 Copiar plantilla para Gemini</button><button class="sec" id="btnTplDl">⬇ Descargar plantilla .txt</button></div>
+    <label>Archivos .txt con los guiones (puedes elegir varios)</label>
+    <input type="file" id="impFiles" accept=".txt,.json,text/plain,application/json" multiple>
+    <label>…o pega aquí la respuesta de Gemini</label>
+    <textarea id="impText" rows="4" placeholder='{"proyectos":[ ... ]}' style="width:100%"></textarea>
+    <div class="row" style="margin-top:8px"><button class="sec" id="btnImp">📄 Importar guiones</button><button id="btnImpGo">🚀 Importar y producir</button></div>
+    <div class="hint" id="impInfo"></div>
+    <div id="impList"></div>
+  </div>
+
+  <div class="card">
     <h2>📅 Calendario semanal</h2>
     <div class="hint">Claude propone 7 videos variados (formatos, categorías y la continuación de tus series). Edítalo como quieras y genera.</div>
     <div class="row" style="margin-top:8px"><button class="sec" id="btnPlan">🧠 Planear mi semana</button><button class="sec" id="btnPlanGen" disabled>📝 Generar guiones del plan</button></div>
@@ -154,6 +169,7 @@ details{margin-top:8px}summary{font-size:12px;color:#8fdcff;cursor:pointer}
   <div class="filters">
     <button data-f="todos" class="on">Todos</button><button data-f="listo">Listos</button><button data-f="pend">Pendientes</button><button data-f="fav">★</button>
   </div>
+  <div id="srvPanel" class="card hide"></div>
   <div id="hist"></div>
 </section>
 
@@ -165,11 +181,18 @@ details{margin-top:8px}summary{font-size:12px;color:#8fdcff;cursor:pointer}
     <select id="claudeModel"><option value="claude-sonnet-5-5">Claude Sonnet 5.5 (recomendado)</option><option value="claude-haiku-5-5">Claude Haiku 5.5 (más barato)</option><option value="claude-opus-5-5">Claude Opus 5.5 (más creativo)</option></select>
   </div>
   <div class="card">
-    <h2>☁️ Servidor de render HD (opcional)</h2>
-    <div class="hint">Si instalas el servidor (carpeta AirsBots_Servidor), cada video puede renderizarse allá en 1080p con mucha más calidad. Tu celular solo envía el guion, las imágenes y el audio.</div>
+    <h2>☁️ Servidor de render HD</h2>
+    <div class="hint">Con el servidor conectado, <b>todos los videos se producen allá</b> en 1080p (el celular ya no los graba). El trabajo sigue aunque cierres o recargues la app: al volver verás el progreso y el video se descarga solo al terminar. Si dejas la URL vacía, la app vuelve a grabar en el celular.</div>
     <label>URL del servidor</label><input id="srvUrl" placeholder="https://mi-servidor.com o http://IP:8080" autocomplete="off">
     <label>Clave de acceso (TOKEN)</label><input id="srvToken" type="password" autocomplete="off">
     <div class="acts"><button class="sm" id="btnSrvTest">Probar conexión</button></div><div class="hint" id="srvInfo"></div>
+  </div>
+  <div class="card">
+    <h2>🧠 Cerebro de los guiones</h2>
+    <label>¿Quién escribe los guiones?</label>
+    <select id="brain"><option value="claude">Claude (API de Anthropic): mejor calidad</option><option value="local">IA local de mi servidor: gratis, más lenta</option></select>
+    <label>Modelo de la IA local (opcional)</label><input id="llmModel" placeholder="vacío = el primero instalado (ej. qwen2.5:14b)" autocomplete="off">
+    <div class="hint">La IA local corre en tu servidor con Ollama (instálala con instalar-ia.sh). No necesita API Key de Claude. Usa “Probar conexión” para ver qué modelos tiene.</div>
   </div>
   <div class="card">
     <h2>📷 Pexels (fotos de fondo)</h2>
@@ -244,10 +267,10 @@ Temáticas: organización del hogar, productividad, finanzas personales, nutrici
 Reglas: guion de 400 o 320 caracteres, cierre exacto con "Airsbots.", post de Facebook con gancho y hashtags en minúsculas (incluyendo #airsbots).`;
 
 /* =================== ajustes =================== */
-const SET_IDS=['claudeKey','claudeModel','elevenKey','elevenModel','voiceId','memoria','quality','fxQuality','gap','musicVol','musicSrc','expr','sfxOn','sfxVol','pexelsKey','srvUrl','srvToken'];
+const SET_IDS=['claudeKey','claudeModel','elevenKey','elevenModel','voiceId','memoria','quality','fxQuality','gap','musicVol','musicSrc','expr','sfxOn','sfxVol','pexelsKey','srvUrl','srvToken','brain','llmModel'];
 const DEFAULTS={claudeModel:'claude-sonnet-5-5',elevenModel:'eleven_multilingual_v2',quality:'720',fxQuality:'1',gap:'0.12',musicVol:'20',musicSrc:'gen',expr:'1',sfxOn:'1',sfxVol:'70',memoria:MEMORIA_DEF};
 function loadSettings(){for(const id of SET_IDS){const v=ls.get('ab17_'+id);$(id).value=(v!==null&&v!=='')?v:(DEFAULTS[id]||'')}}
-const S=()=>({claudeKey:$('claudeKey').value.trim(),claudeModel:$('claudeModel').value,elevenKey:$('elevenKey').value.trim(),elevenModel:$('elevenModel').value,voice:$('voiceId').value.trim(),pexelsKey:$('pexelsKey').value.trim(),memoria:$('memoria').value,quality:$('quality').value,fx:parseInt($('fxQuality').value,10),gap:Math.max(0,parseFloat($('gap').value)||0),musicSrc:$('musicSrc').value,expr:parseInt($('expr').value,10),musicVol:(v=>isNaN(v)?20:clamp(v,0,100))(parseInt($('musicVol').value)),sfxOn:$('sfxOn').value==='1',sfxVol:(v=>isNaN(v)?70:clamp(v,0,100))(parseInt($('sfxVol').value))});
+const S=()=>({brain:$('brain').value,llmModel:$('llmModel').value.trim(),claudeKey:$('claudeKey').value.trim(),claudeModel:$('claudeModel').value,elevenKey:$('elevenKey').value.trim(),elevenModel:$('elevenModel').value,voice:$('voiceId').value.trim(),pexelsKey:$('pexelsKey').value.trim(),memoria:$('memoria').value,quality:$('quality').value,fx:parseInt($('fxQuality').value,10),gap:Math.max(0,parseFloat($('gap').value)||0),musicSrc:$('musicSrc').value,expr:parseInt($('expr').value,10),musicVol:(v=>isNaN(v)?20:clamp(v,0,100))(parseInt($('musicVol').value)),sfxOn:$('sfxOn').value==='1',sfxVol:(v=>isNaN(v)?70:clamp(v,0,100))(parseInt($('sfxVol').value))});
 SET_IDS.forEach(id=>$(id).addEventListener('input',()=>ls.set('ab17_'+id,$(id).value)));
 ['tipo','cant','tema','dur','amb','estilo'].forEach(id=>$(id).addEventListener('input',()=>ls.set('ab17c_'+id,$(id).value)));
 $('btnMemReset').onclick=()=>{$('memoria').value=MEMORIA_DEF;ls.set('ab17_memoria',MEMORIA_DEF)};
@@ -370,6 +393,16 @@ function extractJSON(txt){
 }
 async function claudeJSON(system,user,st){
   const msgs=[{role:'user',content:user}];
+  if(st.brain==='local'){
+    if(!srvBase())throw new Error('Para usar la IA local pon la URL del servidor en Ajustes.');
+    log('🧠 La IA local está escribiendo… puede tardar unos minutos.');
+    for(let a=0;a<3;a++){
+      const r=await srvFetch('/api/llm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system,messages:msgs,json:true,model:st.llmModel||'',max_tokens:8000})});
+      const j=await r.json();log('🧠 IA local ('+j.model+') respondió en '+Math.round(j.ms/1000)+' s');
+      try{return extractJSON(j.text)}catch(e){msgs.push({role:'assistant',content:j.text},{role:'user',content:'Tu respuesta no fue un JSON válido. Devuelve SOLO el JSON completo, sin texto adicional ni ```.'})}
+    }
+    throw new Error('La IA local no devolvió un JSON válido. Prueba con un modelo más grande o intenta de nuevo.');
+  }
   for(let a=0;a<2;a++){
     let r;
     for(let q=0;q<4;q++){
@@ -411,11 +444,16 @@ function FORMATO_BLK(f,serie){
 - La "descripcion" nombra la serie, la parte, y termina invitando a SEGUIR la página para ver la siguiente parte.`;
   return '';
 }
-async function generarGuiones(st,{tipo,cant,tema,amb,dur,formato,serie,estilo}){
+function normGen(o){
+  let {cant,tema,formato,serie,estilo}=o;
   estilo=estilo==='info'&&MODO==='anim'?'info':'pres';
   formato=FORMATOS[formato]?formato:'libre';
   if(formato==='serie'&&serie){serie.nombre=serie.nombre||tema||'Serie';serie.total=clamp(parseInt(serie.total)||5,2,12);serie.desde=clamp(parseInt(serie.desde)||1,1,serie.total);cant=Math.min(cant,serie.total-serie.desde+1);serie.cant=cant}
   else if(formato==='serie')formato='libre';
+  return Object.assign({},o,{cant,formato,serie,estilo});
+}
+async function generarGuiones(st,{tipo,cant,tema,amb,dur,formato,serie,estilo,soloPrompt}){
+  ({cant,formato,serie,estilo}=normGen({cant,tema,formato,serie,estilo}));
   const flow=MODO==='flow',mix=MODO==='mix';
   const prev=await allProjectsRaw();
   const usados=prev.slice(0,80).map(p=>p.titulo).join(' | ')||'(ninguno todavía)';
@@ -490,14 +528,43 @@ PUBLICACIÓN EN FACEBOOK
 
 FORMATO DE RESPUESTA (solo este JSON):
 ${flow?flowFmt:mix?animFmt.replace(/"texto":"\.\.\.","visual"/g,'"texto":"...","prompt":"...","visual"').replace('"lineas":[','"portada":{"prompt":"..."},"lineas":['):estilo==='info'?infoFmt:animFmt}`;
+  if(soloPrompt)return system+'\n\n'+user;
   const j=await claudeJSON(system,user,st);
-  const arr=j.proyectos||j.projects||[];
+  return proyectosDesdeJSON(j,{cant,amb,formato,serie,estilo});
+}
+// convierte el JSON de la IA (Claude, IA local o Gemini pegado/subido en .txt) en proyectos de la app
+function proyectosDesdeJSON(j,{cant,amb,formato,serie,estilo}){
+  const flow=MODO==='flow',mix=MODO==='mix';
+  const arr=Array.isArray(j)?j:(j.proyectos||j.projects||(j.lineas?[j]:[]));
   const out=[];
   for(let q=0;q<Math.min(arr.length,cant);q++){const o=arr[q],p=mkProject(o,flow,mix);if(!flow&&amb!=='auto')p.ambiente=amb;p.formato=formato;if(estilo==='info'){p.estilo='info';p.lineas.forEach(l=>{l.plano='escena'})}
     if(formato==='serie'&&serie){p.serie={nombre:serie.nombre,n:serie.desde+q,total:serie.total};const pt=String(o.serie_titulo||'').trim();if(pt)p.titulo=pt;p.titulo='P'+p.serie.n+'/'+serie.total+' · '+p.titulo;p.serieId=serie.nombre.toLowerCase().replace(/\s+/g,'-')}
     if(p.lineas.length>=4)out.push(p)}
-  if(!out.length)throw new Error('Claude no devolvió guiones utilizables.');
+  if(!out.length)throw new Error('No hay guiones utilizables (cada proyecto necesita "lineas" con al menos 4 frases).');
   return out;
+}
+/* ---- importar guiones desde archivos .txt (p. ej. escritos por Gemini) ---- */
+function arreglarJSON(t){return t.replace(/,\s*([}\]])/g,'$1')}
+function objetosTop(t){ // separa los objetos { } de primer nivel (por si el archivo trae varios JSON seguidos)
+  const out=[];let d=0,st=-1,inS=false,esc=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(inS){if(esc)esc=false;else if(c==='\\')esc=true;else if(c==='"')inS=false;continue}
+    if(c==='"'){inS=true;continue}
+    if(c==='{'){if(d===0)st=i;d++}else if(c==='}'&&d>0){d--;if(d===0&&st>=0){out.push(t.slice(st,i+1));st=-1}}}
+  return out;
+}
+function parseGuiones(txt){
+  const t=String(txt||'').replace(/^﻿/,'').trim().replace(/```(?:json)?/gi,'');
+  if(!t)throw new Error('el archivo está vacío');
+  const flat=v=>Array.isArray(v)?v.flatMap(flat):v&&typeof v==='object'?(v.proyectos||v.projects?flat(v.proyectos||v.projects):v.lineas?[v]:[]):[];
+  for(const cand of [t,arreglarJSON(t)]){
+    const a=cand.indexOf('{'),b=cand.lastIndexOf('}');if(a<0||b<0)continue;
+    try{const r=flat(JSON.parse(cand.slice(a,b+1)));if(r.length)return r}catch(e){}
+  }
+  const res=[];let lastErr='';
+  for(const o of objetosTop(t)){try{res.push(...flat(JSON.parse(arreglarJSON(o))))}catch(e){lastErr=e.message}}
+  if(res.length)return res;
+  throw new Error(lastErr?'el JSON tiene un error ('+lastErr+'). Pídele a Gemini que repita la respuesta completa.':'no encontré ningún guion (¿es la respuesta de la plantilla?)');
 }
 
 /* =================== arreglar la duración del video grabado =================== */
@@ -1804,7 +1871,7 @@ $('planBox').addEventListener('change',e=>{const c=e.target.closest('[data-i]');
 $('planBox').addEventListener('input',e=>{if(e.target.dataset.k!=='tema')return;const c=e.target.closest('[data-i]');PLAN[+c.dataset.i].tema=e.target.value;savePlan()});
 $('planBox').addEventListener('click',e=>{if(!e.target.dataset.x)return;const c=e.target.closest('[data-i]');PLAN.splice(+c.dataset.i,1);savePlan();renderPlan()});
 $('btnPlan').onclick=async()=>{
-  const st=S();$('log').textContent='';if(!st.claudeKey){toast('Falta la API Key de Claude (Ajustes)');return}
+  const st=S();$('log').textContent='';if(!st.claudeKey&&st.brain!=='local'){toast('Falta la API Key de Claude (Ajustes)');return}
   const b=$('btnPlan');b.disabled=true;b.textContent='Planeando…';
   try{
     const prev=await allProjectsRaw(),usados=prev.slice(0,60).map(p=>p.titulo).join(' | ')||'(ninguno)',ser=(await seriesInfo()).map(s=>s.nombre+' ('+s.max+'/'+s.total+' hechas)').join(', ')||'(ninguna)';
@@ -1823,7 +1890,7 @@ FORMATO: {"plan":[{"dia":"Lunes","formato":"mito","tipo":"hogar","tema":"..."}]}
   b.disabled=false;b.textContent='🧠 Planear mi semana';
 };
 $('btnPlanGen').onclick=async()=>{
-  const st=S();$('log').textContent='';if(!st.claudeKey){log('Falta la API Key de Claude.','bad');return}
+  const st=S();$('log').textContent='';if(!st.claudeKey&&st.brain!=='local'){log('Falta la API Key de Claude.','bad');return}
   setBusy(true);$('btnPlanGen').disabled=true;let n=0;
   try{
     for(let i=0;i<PLAN.length;i++){
@@ -1926,7 +1993,7 @@ function drawSceneInfo(R,i,lt,t,sim,cover){
   if(cover)drawHook(g,R.P.gancho||R.P.titulo,serieTag(R.P));else drawSub3(g,seg,lt,t,nivel,gk,i);
 }
 
-/* =================== render en tu servidor (HD) =================== */
+/* =================== servidor de render HD (todo se produce allá) =================== */
 const b64of=blob=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split('base64,')[1]);f.readAsDataURL(blob)});
 async function packRec(key){
   const r=await DB.get('audio',key);if(!r)return null;const o={};
@@ -1940,42 +2007,130 @@ async function srvFetch(path,opt){
   if(!r.ok){let m='';try{m=(await r.json()).error}catch(e){}throw new Error('Servidor '+r.status+(m?': '+m:''))}
   return r;
 }
+// subida con porcentaje (los envíos con imágenes y audio pueden pesar bastante)
+function srvPost(path,body,onProg){
+  return new Promise((res,rej)=>{
+    const x=new XMLHttpRequest();x.open('POST',srvBase()+path);x.setRequestHeader('X-Token',$('srvToken').value.trim());x.setRequestHeader('Content-Type','application/json');
+    x.upload.onprogress=e=>{if(e.lengthComputable&&onProg)onProg(e.loaded/e.total)};
+    x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}x.status>=200&&x.status<300?res(j):rej(new Error('Servidor '+x.status+(j.error?': '+j.error:'')))};
+    x.onerror=()=>rej(new Error('Failed to fetch'));x.ontimeout=()=>rej(new Error('Se agotó el tiempo al enviar'));x.timeout=0;x.send(body);
+  });
+}
 async function srvTest(){
   const o=$('srvInfo');o.textContent='Probando…';
-  try{const j=await (await srvFetch('/api/estado')).json();o.textContent='✔ Conectado · '+j.cpus+' CPU · cola: '+j.cola+' · versión '+j.v}
-  catch(e){o.textContent='✖ '+e.message+(/Failed to fetch/i.test(e.message)?' (revisa la URL, el puerto abierto y que sea https si abres la app desde GitHub)':'')}
+  try{
+    const j=await (await srvFetch('/api/estado')).json();
+    const ia=j.llm&&j.llm.ok?(j.llm.modelos.length?'IA local lista · modelos: '+j.llm.modelos.join(', '):'Ollama activo pero sin modelos descargados'):'IA local: no instalada';
+    o.textContent='✔ Conectado · '+j.cpus+' CPU'+(j.ram?' · '+j.ram+' GB RAM':'')+' · '+(j.workers||1)+' render(es) en paralelo · en curso '+(j.activos||0)+' · cola '+j.cola+' · v'+j.v+' · '+ia;
+  }catch(e){o.textContent='✖ '+e.message+(/Failed to fetch/i.test(e.message)?' (revisa la URL, el puerto abierto y que sea https si abres la app desde GitHub)':'')}
 }
 $('btnSrvTest').onclick=srvTest;
-const SRVJ={};
-async function srvRender(p,btn){
-  if(SRVJ[p.id])return toast('Este video ya se está renderizando en el servidor');
-  const st=S();if(!srvBase()){toast('Pon la URL del servidor en Ajustes');return}
-  const setT=t=>{if(btn&&document.body.contains(btn))btn.textContent=t};
-  SRVJ[p.id]=1;setT('☁️ Enviando…');
+
+/* ---------- estado compartido con el servidor ---------- */
+const SRV={byProj:{},all:[],ok:false,err:'',info:null,sending:{}},DLING=new Set();
+const fmtEta=s=>s>=3600?Math.floor(s/3600)+' h '+Math.round(s%3600/60)+' min':s>=60?Math.floor(s/60)+' min '+String(s%60).padStart(2,'0')+' s':s+' s';
+
+// envía UN proyecto al servidor y se olvida: el servidor lo renderiza y la app lo sigue consultando
+async function srvSubmit(p){
+  if(SRV.sending[p.id]!==undefined)return false;
+  if(!srvBase()){toast('Pon la URL del servidor en Ajustes');return false}
+  const st=S();SRV.sending[p.id]=0;paintSrv();
   try{
     const keys=await DB.tx('audio','readonly',o=>o.getAllKeys()),want=[];
     for(const k of keys){const s=String(k);if(s.startsWith(p.id+':')||s.startsWith('fimg:'+p.id+':')||s==='fcov:'+p.id||s.startsWith('sfx2:')||(s==='bgmusic'&&st.musicSrc==='file'))want.push(k)}
     const recs=[];for(const k of want){const r=await packRec(k);if(r)recs.push(r)}
     const settings={claudeModel:st.claudeModel,elevenModel:st.elevenModel,voiceId:st.voice,expr:String(st.expr),gap:String(st.gap),musicVol:String(st.musicVol),musicSrc:st.musicSrc,sfxOn:st.sfxOn?'1':'0',sfxVol:String(st.sfxVol),fxQuality:String(st.fx),elevenKey:st.elevenKey};
     const body=JSON.stringify({project:p,recs,settings});
-    const r0=await srvFetch('/api/render',{method:'POST',headers:{'Content-Type':'application/json'},body});
-    const {job}=await r0.json();log('☁️ Enviado al servidor ('+(body.length/1e6).toFixed(1)+' MB). Puedes dejar esta pantalla abierta o volver luego.');
-    for(;;){
-      await sleep(3000);
-      const j=await (await srvFetch('/api/job/'+job)).json();
-      setT('☁️ '+(j.estado==='cola'?'En cola ('+j.pos+')…':j.estado==='render'?'Render '+Math.round(j.prog*100)+'%':j.estado==='preparando'?'Preparando…':j.estado));
-      if(j.estado==='error')throw new Error(j.error||'falló el render');
-      if(j.estado==='listo'){
-        setT('☁️ Descargando…');
-        const vb=await (await srvFetch('/api/job/'+job+'/video')).blob(),cb=await (await srvFetch('/api/job/'+job+'/portada')).blob();
-        await DB.put('videos',{id:p.id,blob:vb,cover:cb,ext:'mp4',dur:j.dur});
-        const q=await DB.get('projects',p.id);q.status='listo';q.dur=j.dur;q.ext='mp4';q.error='';await saveP(q);
-        srvFetch('/api/job/'+job,{method:'DELETE'}).catch(()=>{});
-        toast('✔ Video HD listo: '+p.titulo);break;
+    const {job}=await srvPost('/api/render',body,f=>{SRV.sending[p.id]=f;paintSrv()});
+    const q=await DB.get('projects',p.id)||p;q.status='produciendo';q.srvJob=job;q.error='';await saveP(q);
+    log('☁️ Enviado: '+p.titulo+' ('+(body.length/1e6).toFixed(1)+' MB). Ya puedes cerrar o recargar la app: el servidor sigue trabajando.','ok');
+    delete SRV.sending[p.id];await srvSync();renderHist();updPend();return true;
+  }catch(e){
+    delete SRV.sending[p.id];log('✖ Servidor: '+e.message,'bad');toast('Servidor: '+e.message);
+    const q=await DB.get('projects',p.id);if(q&&q.status!=='produciendo'){q.status='error';q.error='No se pudo enviar al servidor: '+e.message;await saveP(q)}
+    renderHist();updPend();return false;
+  }
+}
+// "Producir todo / Continuar pendientes / Producir": manda al servidor los proyectos que toquen
+async function srvQueue(onlyIds){
+  if(!srvBase()){toast('Pon la URL del servidor en Ajustes');return}
+  let list=(await allProjects()).filter(p=>p.status!=='listo'&&!(p.status==='produciendo'&&p.srvJob)).reverse();
+  if(onlyIds)list=list.filter(p=>onlyIds.includes(p.id));
+  if(MODO!=='anim'){const sin=list.filter(p=>(p.imgCount||0)<flowN(p));if(sin.length)log('ℹ '+sin.length+' proyecto(s) aún no tienen todas sus imágenes (súbelas en el Historial).');list=list.filter(p=>(p.imgCount||0)>=flowN(p))}
+  if(!list.length){log(MODO!=='anim'?'No hay videos listos para enviar (faltan imágenes).':'No hay videos pendientes.');return}
+  log('☁️ Enviando '+list.length+' video(s) al servidor…');
+  let ok=0;for(const p of list)if(await srvSubmit(p))ok++;
+  if(ok){log('✔ '+ok+' video(s) en el servidor. Mira el progreso en 📚 Historial.','ok');tab('hist')}
+}
+async function srvCancel(p){
+  if(!confirm('¿Cancelar el render de “'+p.titulo+'” en el servidor?'))return;
+  try{if(p.srvJob)await srvFetch('/api/job/'+p.srvJob+'/cancel',{method:'POST'})}catch(e){log('✖ '+e.message,'bad')}
+  await srvSync();
+}
+async function srvDownload(job,p){
+  DLING.add(job.id);
+  try{
+    const vb=await (await srvFetch('/api/job/'+job.id+'/video')).blob(),cb=await (await srvFetch('/api/job/'+job.id+'/portada')).blob();
+    await DB.put('videos',{id:p.id,blob:vb,cover:cb,ext:'mp4',dur:job.dur});
+    const q=await DB.get('projects',p.id);if(q){q.status='listo';q.dur=job.dur;q.ext='mp4';q.error='';q.srvJob='';await saveP(q)}
+    srvFetch('/api/job/'+job.id,{method:'DELETE'}).catch(()=>{});
+    toast('✔ Video HD listo: '+p.titulo);
+  }catch(e){log('✖ No pude descargar “'+p.titulo+'”: '+e.message+' (reintento en unos segundos)','bad')}
+  DLING.delete(job.id);renderHist();updPend();
+}
+let srvBusy=false;
+async function srvSync(){
+  if(!srvBase()||srvBusy)return;srvBusy=true;
+  try{
+    const j=await (await srvFetch('/api/jobs')).json();
+    SRV.ok=true;SRV.err='';SRV.info=j;SRV.all=j.jobs;SRV.byProj={};
+    for(const x of j.jobs){const c=SRV.byProj[x.projId];if(!c||x.created>c.created)SRV.byProj[x.projId]=x}
+    const byId=new Map(j.jobs.map(x=>[x.id,x]));let changed=false;
+    for(const p of await allProjectsRaw()){
+      if(!p.srvJob)continue;const x=byId.get(p.srvJob);
+      if(!x){ // el servidor ya no conoce ese trabajo
+        if(p.status==='produciendo'){p.status='error';p.error='El servidor ya no tiene este trabajo (se borró o pasó mucho tiempo). Vuelve a producirlo.';p.srvJob='';await saveP(p);changed=true}
+        continue;
       }
+      if(x.estado==='listo'){if(!DLING.has(x.id))srvDownload(x,p)}
+      else if(x.estado==='error'){p.status='error';p.error='Servidor: '+(x.error||'falló el render');p.srvJob='';await saveP(p);srvFetch('/api/job/'+x.id,{method:'DELETE'}).catch(()=>{});changed=true}
+      else if(x.estado==='cancelado'){p.status='pendiente';p.error='Cancelado.';p.srvJob='';await saveP(p);srvFetch('/api/job/'+x.id,{method:'DELETE'}).catch(()=>{});changed=true}
+      else if(p.status!=='produciendo'){p.status='produciendo';await saveP(p);changed=true}
     }
-  }catch(e){log('✖ Servidor: '+e.message,'bad');toast('Servidor: '+e.message)}
-  delete SRVJ[p.id];renderHist();updPend();
+    if(changed){renderHist();updPend()}
+  }catch(e){SRV.ok=false;SRV.err=e.message}
+  srvBusy=false;paintSrv();
+}
+// pinta barras y textos sin reconstruir todo el historial
+function paintSrv(){
+  const pan=$('srvPanel');
+  if(pan){
+    if(!srvBase())pan.classList.add('hide');
+    else{pan.classList.remove('hide');
+      if(!SRV.ok&&SRV.err)pan.innerHTML='⚠ Sin conexión con el servidor ('+esc(SRV.err)+'). Reintentando… tus videos siguen allá.';
+      else if(SRV.info){const ren=SRV.all.filter(x=>x.estado==='render'||x.estado==='preparando').length,col=SRV.all.filter(x=>x.estado==='cola').length,lis=SRV.all.filter(x=>x.estado==='listo').length;
+        pan.innerHTML='☁️ <b>Servidor</b>: '+ren+' en proceso (máx. '+SRV.info.workers+' a la vez) · '+col+' en cola'+(lis?' · '+lis+' listo(s) descargando':'');}
+      else pan.textContent='☁️ Conectando con el servidor…';}
+  }
+  document.querySelectorAll('.srvp[data-srv]').forEach(el=>{
+    const id=el.dataset.srv,x=SRV.byProj[id],snd=SRV.sending[id],bar=el.querySelector('.bar i'),t=el.querySelector('.t');
+    let txt,pct=0,wait=false;
+    if(snd!==undefined){txt='📤 Enviando al servidor… '+Math.round(snd*100)+'%';pct=snd*100}
+    else if(!x){txt=SRV.ok?'☁️ Buscando el trabajo en el servidor…':'☁️ Sin conexión con el servidor, reintentando… (el render sigue allá)';wait=true}
+    else if(x.estado==='cola'){txt='⏳ En cola · puesto '+x.pos+' de '+(SRV.info?SRV.info.cola:'?');wait=true}
+    else if(x.estado==='preparando'){txt='🎙 '+(x.msg||'Preparando voces y escenas…');wait=true}
+    else if(x.estado==='render'){pct=x.prog*100;txt='🎬 Renderizando '+Math.round(pct)+'%'+(x.eta?' · faltan ~'+fmtEta(x.eta):'')}
+    else if(x.estado==='listo'){txt='⬇ Descargando el video…';pct=100}
+    else{txt=x.estado;wait=true}
+    el.classList.toggle('wait',wait);bar.style.width=wait?'':pct+'%';t.textContent=txt;
+  });
+}
+let srvTimer=null;
+function srvStart(){
+  if(srvTimer)return;
+  srvSync();srvTimer=setInterval(()=>{if(!document.hidden)srvSync()},3000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)srvSync()});
+  $('srvUrl').addEventListener('change',()=>{srvSync();renderHist()});
 }
 
 /* =================== escena completa =================== */
@@ -2149,6 +2304,7 @@ async function produce(id){
   await saveP(p);renderHist();updPend();
 }
 async function runQueue(onlyIds){
+  if(srvBase())return srvQueue(onlyIds);
   if(running)return log('Ya hay una producción en curso.','bad');
   if(!window.MediaRecorder)return log('Este navegador no puede grabar video. Usa Chrome actualizado.','bad');
   running=true;setBusy(true);$('stage').style.display='block';
@@ -2165,11 +2321,11 @@ async function runQueue(onlyIds){
   running=false;setBusy(false);$('stage').style.display='none';setBar(1);
   if(wake){try{wake.release()}catch(e){}}
 }
-function setBusy(b){['btnGuion','btnAuto','btnCont','btnPlan','btnPlanGen'].forEach(i=>$(i).disabled=b)}
+function setBusy(b){['btnGuion','btnAuto','btnCont','btnPlan','btnPlanGen','btnImp','btnImpGo'].forEach(i=>$(i).disabled=b)}
 async function updPend(){const n=(await allProjects()).filter(p=>p.status!=='listo').length;$('pendN').textContent=n;$('btnCont').disabled=running||!n}
 async function crearGuiones(){
   const st=S();$('log').textContent='';
-  if(!st.claudeKey){log('Falta la API Key de Claude (pestaña Ajustes).','bad');return null}
+  if(!st.claudeKey&&st.brain!=='local'){log('Falta la API Key de Claude (pestaña Ajustes).','bad');return null}
   const opt={tipo:$('tipo').value,cant:clamp(parseInt($('cant').value)||1,1,10),tema:$('tema').value.trim(),amb:$('amb').value,dur:$('dur').value,formato:$('formato').value,estilo:$('estilo').value};
   if(opt.formato==='serie')opt.serie={nombre:$('serieNom').value.trim(),total:parseInt($('serieTot').value)||5,desde:parseInt($('serieDesde').value)||1};
   log('🤖 Claude está escribiendo '+opt.cant+' guion(es)…');setBar(.05);
@@ -2180,34 +2336,111 @@ async function crearGuiones(){
     renderHist();updPend();if(MODO!=='anim'){log('➡ Ahora ve a 📚 Historial: copia los prompts a Flow, sube las imágenes y produce.','ok');tab('hist')}return ps;
   }catch(e){log('✖ '+e.message,'bad');return null}
 }
+function leerOpt(){
+  const opt={tipo:$('tipo').value,cant:clamp(parseInt($('cant').value)||1,1,10),tema:$('tema').value.trim(),amb:$('amb').value,dur:$('dur').value,formato:$('formato').value,estilo:$('estilo').value};
+  if(opt.formato==='serie')opt.serie={nombre:$('serieNom').value.trim(),total:parseInt($('serieTot').value)||5,desde:parseInt($('serieDesde').value)||1};
+  return opt;
+}
+async function plantillaGemini(){
+  const t=await generarGuiones(S(),Object.assign(leerOpt(),{soloPrompt:true}));
+  return '=== INSTRUCCIONES PARA GEMINI ===\nActúa como el guionista descrito más abajo y entrega los guiones pedidos. Responde SOLO con el JSON final y completo (si tu chat lo muestra dentro de un bloque de código, está bien). No lo cortes: si es muy largo, entrega menos proyectos pero completos. Escribe contenido real en cada campo: los "..." del formato solo indican dónde va tu texto.\n=== FIN DE LAS INSTRUCCIONES ===\n\n'+t;
+}
+$('btnTplCopy').onclick=async()=>{try{copy(await plantillaGemini(),'Plantilla copiada ✔ Pégala en Gemini')}catch(e){log('✖ '+e.message,'bad')}};
+$('btnTplDl').onclick=async()=>{try{dlBlob(new Blob([await plantillaGemini()],{type:'text/plain'}),'plantilla_gemini_'+MODO+'.txt');toast('Plantilla descargada ✔')}catch(e){log('✖ '+e.message,'bad')}};
+const hashStr=t=>{let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return (h>>>0).toString(36)};
+const guionHash=p=>hashStr(p.lineas.map(l=>l.texto).join(' ').toLowerCase());
+const fmtFecha=ts=>new Date(ts).toLocaleDateString('es',{day:'numeric',month:'short'})+' '+new Date(ts).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
+async function txtRecs(){const keys=await DB.tx('audio','readonly',o=>o.getAllKeys());const out=[];for(const k of keys)if(String(k).startsWith('txt:')){const r=await DB.get('audio',k);if(r&&r.items)out.push(r)}return out.sort((a,b)=>b.at-a.at)}
+async function importarGuiones(producir){
+  $('log').textContent='';const textos=[];
+  for(const f of $('impFiles').files)textos.push({name:f.name,text:await f.text()});
+  const pegado=$('impText').value.trim();if(pegado)textos.push({name:'Texto pegado '+fmtFecha(Date.now()),text:pegado});
+  if(!textos.length){$('impInfo').textContent='Elige un archivo .txt o pega el texto de Gemini.';return null}
+  const base=normGen(Object.assign(leerOpt(),{cant:99})),existentes=new Set((await allProjectsRaw()).filter(p=>modoOf(p)===MODO&&p.hash).map(p=>p.hash));
+  const todos=[],errs=[],avisos=[];let offset=0;
+  for(const {name,text} of textos){
+    const fh=hashStr(text.trim()),prev=await DB.get('audio','txt:'+fh);
+    if(prev&&prev.modo===MODO){avisos.push('“'+name+'” ya estaba cargado ('+fmtFecha(prev.at)+'): lo omití. Míralo en 📂 Archivos cargados.');continue}
+    let objs;try{objs=parseGuiones(text)}catch(e){errs.push(name+': '+e.message);continue}
+    const opt=Object.assign({},base,{cant:objs.length});if(opt.serie)opt.serie=Object.assign({},opt.serie,{desde:Math.min(opt.serie.total,opt.serie.desde+offset)});
+    let ps;try{ps=proyectosDesdeJSON({proyectos:objs},opt)}catch(e){errs.push(name+': '+e.message);continue}
+    const items=[];let dup=0,n=0;
+    for(const p of ps){p.hash=guionHash(p);if(existentes.has(p.hash)){dup++;continue}existentes.add(p.hash);n++;p.origen={f:name,i:n,imp:fh};items.push({id:p.id,titulo:p.titulo,hash:p.hash});todos.push(p)}
+    if(dup)avisos.push('“'+name+'”: '+dup+' guion(es) ya estaban cargados y se omitieron.');
+    ps.filter(p=>p.origen&&p.origen.imp===fh).forEach(p=>{p.origen.n=n});
+    if(items.length){await DB.put('audio',{id:fh,name,at:Date.now(),text,modo:MODO,items,total:items.length},'txt:'+fh);offset+=items.length}
+  }
+  errs.forEach(e=>log('✖ '+e,'bad'));avisos.forEach(e=>log('ℹ '+e));
+  if(!todos.length){$('impInfo').textContent=(errs[0]?'✖ '+errs[0]:avisos[0]||'No se importó nada.');renderImp();return null}
+  for(const p of todos)await saveP(p);
+  log('✔ '+todos.length+' guion(es) importados y guardados: '+todos.map(p=>'“'+p.titulo+'”').join(', '),'ok');
+  $('impInfo').textContent='✔ '+todos.length+' guion(es) importados y guardados'+(errs.length?' · '+errs.length+' archivo(s) con error':'')+(avisos.length?' · '+avisos.length+' aviso(s)':'')+'.';
+  $('impFiles').value='';$('impText').value='';
+  renderHist();updPend();
+  if(producir)await runQueue(todos.map(p=>p.id));
+  else if(MODO!=='anim'){log('➡ Ahora ve a 📚 Historial: copia los prompts a Flow, sube las imágenes y produce.','ok')}
+  tab('hist');return todos;
+}
+/* panel "Archivos cargados": qué txt se cargó y qué guion ya se produjo */
+function estadoGuion(p){
+  if(!p)return ['🗑','Borrado del historial','gris'];
+  if(p.status==='listo')return ['✅','Renderizado','ok'];
+  if(p.status==='produciendo'){const x=typeof SRV!=='undefined'&&SRV.byProj[p.id];return ['☁️',x&&x.estado==='render'?'En el servidor '+Math.round(x.prog*100)+'%':x&&x.estado==='cola'?'En cola del servidor':'En el servidor','azul']}
+  if(p.status==='error')return ['❌','Error: '+(p.error||'').slice(0,60),'mal'];
+  if(isFl(p)&&(p.imgCount||0)<flowN(p))return ['🖼','Faltan '+(flowN(p)-(p.imgCount||0))+' imágenes','amar'];
+  return ['⬜','Pendiente de producir','gris'];
+}
+async function renderImp(){
+  const box=$('impList');if(!box)return;
+  const recs=(await txtRecs()).filter(r=>r.modo===MODO),projs=new Map((await DB.all('projects')).map(p=>[p.id,p]));
+  if(!recs.length){box.innerHTML='';return}
+  box.innerHTML='<h3 style="margin:14px 0 6px">📂 Archivos cargados</h3>'+recs.map(r=>{
+    const st=r.items.map(it=>estadoGuion(projs.get(it.id))),listos=st.filter(x=>x[0]==='✅').length,pct=Math.round(listos/r.items.length*100);
+    const pend=r.items.filter(it=>{const p=projs.get(it.id);return p&&p.status!=='listo'&&p.status!=='produciendo'}).length;
+    return '<div class="card" style="margin:8px 0" data-imp="'+r.id+'"><div class="t" style="font-weight:700">📄 '+esc(r.name)+'</div><div class="hint">Cargado '+fmtFecha(r.at)+' · '+r.items.length+' guion(es) · <b>'+listos+' de '+r.items.length+' renderizados</b></div>'
+     +'<div class="srvp"><div class="bar"><i style="width:'+pct+'%"></i></div></div>'
+     +'<details><summary>Ver los guiones</summary>'+r.items.map((it,i)=>'<div class="hint" style="margin:4px 0">'+st[i][0]+' <b>'+esc(it.titulo)+'</b> · '+esc(st[i][1])+'</div>').join('')+'</details>'
+     +'<div class="acts"><button class="sm" data-ia="prod"'+(pend?'':' disabled')+'>'+(srvBase()?'☁️':'▶')+' Producir pendientes ('+pend+')</button><button class="sm" data-ia="dl">⬇ Bajar .txt</button><button class="sm" data-ia="hist">📚 Ir al historial</button><button class="sm danger" data-ia="del">🗑 Quitar de la lista</button></div></div>';
+  }).join('');
+}
+$('impList').addEventListener('click',async ev=>{
+  const b=ev.target.closest('button[data-ia]');if(!b)return;const id=b.closest('[data-imp]').dataset.imp,r=await DB.get('audio','txt:'+id);if(!r)return;
+  if(b.dataset.ia==='dl')return dlBlob(new Blob([r.text],{type:'text/plain'}),r.name.replace(/[^\w.\- ]+/g,'_').replace(/(\.txt)?$/,'.txt'));
+  if(b.dataset.ia==='hist')return tab('hist');
+  if(b.dataset.ia==='del'){if(!confirm('¿Quitar “'+r.name+'” de la lista? Los videos y guiones del historial se conservan.'))return;await DB.del('audio','txt:'+id);return renderImp()}
+  if(b.dataset.ia==='prod'){const ps=(await DB.all('projects')).filter(p=>r.items.some(it=>it.id===p.id)&&p.status!=='listo'&&p.status!=='produciendo');if(!srvBase())await ensureAudio();setBusy(true);await runQueue(ps.map(p=>p.id));setBusy(false);updPend()}
+});
+$('btnImp').onclick=async()=>{setBusy(true);try{await importarGuiones(false)}catch(e){log('✖ '+e.message,'bad')}setBusy(false);updPend()};
+$('btnImpGo').onclick=async()=>{setBusy(true);try{await importarGuiones(true)}catch(e){log('✖ '+e.message,'bad')}setBusy(false);updPend()};
 $('btnGuion').onclick=async()=>{setBusy(true);await crearGuiones();setBusy(false);updPend()};
 $('btnAuto').onclick=async()=>{await ensureAudio();setBusy(true);const ps=await crearGuiones();setBusy(false);if(ps)await runQueue(ps.map(p=>p.id));updPend()};
 $('btnCont').onclick=async()=>{await ensureAudio();await runQueue();updPend()};
 /* =================== historial =================== */
 let filtro='todos',urls=[];
-const ST_TXT={listo:'Listo',pendiente:'Pendiente',produciendo:'Producir…',error:'Error'};
+const ST_TXT={listo:'Listo',pendiente:'Pendiente',produciendo:'☁️ En el servidor',error:'Error'};
 const VRES=v=>v.tipo==='emoji'?v.emoji+(v.cantidad>1?'×'+v.cantidad:''):v.tipo==='numero'?'#'+v.valor:v.tipo==='barras'?'📊':v.tipo==='versus'?v.emoji+' VS '+v.emoji2:'🔷';
 async function renderHist(){
   urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
   const all=await allProjects(),vids=new Map((await DB.all('videos')).map(v=>[v.id,v]));
   const list=all.filter(p=>filtro==='todos'||(filtro==='listo'&&p.status==='listo')||(filtro==='pend'&&p.status!=='listo')||(filtro==='fav'&&p.fav));
   const box=$('hist'),fx=new Map();for(const p of list)if(isFl(p))fx.set(p.id,await flowBox(p,urls));
-  if(!list.length){box.innerHTML='<div class="card hint">Aquí aparecerán todos tus proyectos. Ve a ✨ Crear.</div>';return}
+  if(!list.length){box.innerHTML='<div class="card hint">Aquí aparecerán todos tus proyectos. Ve a ✨ Crear.</div>';renderImp();return}
   box.innerHTML=list.map(p=>{
     const v=vids.get(p.id);let img='<div class="none">'+(p.modo==='flow'?'🖼':p.modo==='mix'?'🎞':'🎬')+'</div>';
     if(v&&v.cover){const u=URL.createObjectURL(v.cover);urls.push(u);img='<img src="'+u+'" alt="portada">'}
-    const srvB=ls.get('ab17_srvUrl')?'<button class="sm" data-a="srv" style="background:linear-gradient(135deg,#7a5cff,#00b8ff)">☁️ HD en servidor</button>':'';
+    const onSrv=!!srvBase(),srvB='',proBtn=onSrv?'☁️ Producir en servidor':'▶ Producir',gradP=onSrv?'linear-gradient(135deg,#7a5cff,#00b8ff)':'linear-gradient(135deg,#ff7a1a,#ff4f7b)',busyS=p.status==='produciendo'&&!!p.srvJob;
     const acts=p.status==='listo'
-      ?'<button class="sm" data-a="ver">▶ Ver</button><button class="sm" data-a="dl">⬇ Video</button><button class="sm" data-a="cover">🖼 Portada</button><button class="sm" data-a="copy">📋 Copiar texto FB</button><button class="sm" data-a="share">📤 Compartir</button><button class="sm" data-a="redo">↻ Regrabar</button>'+srvB
-      :(isFl(p)&&(p.imgCount||0)<flowN(p)?'<button class="sm" disabled>▶ Producir (faltan '+(flowN(p)-(p.imgCount||0))+' imágenes)</button>':'<button class="sm" data-a="prod" style="background:linear-gradient(135deg,#ff7a1a,#ff4f7b)">▶ Producir</button>'+srvB);
+      ?'<button class="sm" data-a="ver">▶ Ver</button><button class="sm" data-a="dl">⬇ Video</button><button class="sm" data-a="cover">🖼 Portada</button><button class="sm" data-a="copy">📋 Copiar texto FB</button><button class="sm" data-a="share">📤 Compartir</button><button class="sm" data-a="redo">↻ Renderizar de nuevo</button>'+srvB
+      :busyS?'<button class="sm danger" data-a="srvcancel">✖ Cancelar en el servidor</button>'
+      :(isFl(p)&&(p.imgCount||0)<flowN(p)?'<button class="sm" disabled>▶ Producir (faltan '+(flowN(p)-(p.imgCount||0))+' imágenes)</button>':'<button class="sm" data-a="prod" style="background:'+gradP+'">'+proBtn+'</button>'+srvB);
     return '<div class="card" data-id="'+p.id+'"><div class="proj"><div class="ph">'+img+'</div><div class="pm"><div class="t">'+(p.fav?'★ ':'')+esc(p.titulo)+'</div>'
-     +(p.estilo==='info'?'<span class="tag">📊 Información</span>':'')+(p.formato&&p.formato!=='libre'?'<span class="tag">'+esc(FORMATOS[p.formato]||p.formato)+'</span>':'')+(p.serie?'<span class="tag">📚 '+esc(p.serie.nombre)+' '+p.serie.n+'/'+p.serie.total+'</span>':'')+'<span class="tag">'+esc(p.ambiente)+'</span><span class="tag st-'+p.status+'">'+ST_TXT[p.status]+(p.status==='listo'?' · '+p.dur.toFixed(0)+' s':'')+'</span>'
-     +(p.error?'<div class="hint" style="color:var(--bad)">'+esc(p.error)+'</div>':'')
+     +(p.estilo==='info'?'<span class="tag">📊 Información</span>':'')+(p.formato&&p.formato!=='libre'?'<span class="tag">'+esc(FORMATOS[p.formato]||p.formato)+'</span>':'')+(p.origen?'<span class="tag">📄 '+esc(p.origen.f)+' #'+p.origen.i+(p.origen.n?'/'+p.origen.n:'')+'</span>':'')+(p.serie?'<span class="tag">📚 '+esc(p.serie.nombre)+' '+p.serie.n+'/'+p.serie.total+'</span>':'')+'<span class="tag">'+esc(p.ambiente)+'</span><span class="tag st-'+p.status+'">'+ST_TXT[p.status]+(p.status==='listo'?' · '+p.dur.toFixed(0)+' s':'')+'</span>'
+     +(p.error?'<div class="hint" style="color:var(--bad)">'+esc(p.error)+'</div>':'')+(busyS?'<div class="srvp wait" data-srv="'+p.id+'"><div class="bar"><i></i></div><div class="t">☁️ Consultando al servidor…</div></div>':'')
      +'<div class="acts">'+acts+'<button class="sm" data-a="fav">'+(p.fav?'★':'☆')+'</button><button class="sm danger" data-a="del">🗑</button></div></div></div>'
      +'<details><summary>Textos para Facebook y guion</summary><div class="fb"><b>Gancho de portada:</b> '+esc(p.gancho)+'\n\n<b>Descripción:</b>\n'+esc(p.descripcion||'(sin descripción)')+'\n\n<b>Hashtags:</b> '+esc(p.hashtags.join(' ')||'(sin hashtags)')+'\n\n<b>Primer comentario:</b> '+esc(p.comentario||'—')+'</div>'
      +'<div class="fb">'+p.lineas.map(l=>'🤖 '+esc(l.texto)+(p.modo==='flow'?'':'  ['+esc(VRES(l.visual))+']')+(l.sfx?' 🔊 '+l.sfx:'')).join('\n')+'</div>'
      +'<div class="acts"><button class="sm" data-a="copydesc">Copiar descripción</button><button class="sm" data-a="copytags">Copiar hashtags</button><button class="sm" data-a="copycom">Copiar comentario</button></div></details>'+(fx.get(p.id)||'')+'</div>';
-  }).join('');
+  }).join('');paintSrv();renderImp();
 }
 async function copy(txt,msg){try{await navigator.clipboard.writeText(txt)}catch(e){const t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove()}toast(msg||'Copiado ✔')}
 function toast(m){log(m,'ok');const d=document.createElement('div');d.textContent=m;d.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#3ddc97;color:#06281b;padding:10px 16px;border-radius:12px;font-weight:700;font-size:13px;z-index:20';document.body.appendChild(d);setTimeout(()=>d.remove(),1600)}
@@ -2216,10 +2449,10 @@ const slug=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[
 $('hist').addEventListener('click',async ev=>{
   const b=ev.target.closest('button[data-a]');if(!b)return;const card=b.closest('.card'),id=card.dataset.id,a=b.dataset.a;
   const p=await DB.get('projects',id);if(!p)return;
-  if(a==='del'){if(!confirm('¿Borrar “'+p.titulo+'” y su video?'))return;await DB.del('projects',id);await DB.del('videos',id);for(let i=0;i<p.lineas.length;i++){await DB.del('audio',id+':'+i);await DB.del('audio',fKey(id,i))}await DB.del('audio',fKey(id,'c'));renderHist();updPend();return}
+  if(a==='del'){if(!confirm('¿Borrar “'+p.titulo+'” y su video?'))return;if(p.srvJob)srvFetch('/api/job/'+p.srvJob,{method:'DELETE'}).catch(()=>{});await DB.del('projects',id);await DB.del('videos',id);for(let i=0;i<p.lineas.length;i++){await DB.del('audio',id+':'+i);await DB.del('audio',fKey(id,i))}await DB.del('audio',fKey(id,'c'));renderHist();updPend();return}
   if(a==='fav'){p.fav=!p.fav;await saveP(p);renderHist();return}
-  if(a==='prod'||a==='redo'){if(a==='redo'){p.status='pendiente';await saveP(p)}await ensureAudio();await runQueue([id]);updPend();return}
-  if(a==='srv')return srvRender(p,b);
+  if(a==='prod'||a==='redo'){if(a==='redo'){p.status='pendiente';await saveP(p)}if(!srvBase())await ensureAudio();await runQueue([id]);updPend();return}
+  if(a==='srvcancel')return srvCancel(p);
   if(a==='finvset'){ls.set('ab17_flowinv',flowInv()?'0':'1');toast('Invertir selección al subir: '+(flowInv()?'SÍ':'NO'));return renderHist()}
   if(a==='finv'){await flowInvertir(p);renderHist();updPend();return}
   if(a==='fall')return copy(p.lineas.slice(0,-1).map((l,i)=>(i+1)+'. '+promptLinea(l,p.modo==='mix')).join('\n\n'),'Prompts copiados ✔ ('+flowN(p)+')');
@@ -2239,7 +2472,7 @@ $('hist').addEventListener('click',async ev=>{
 });
 document.querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{filtro=b.dataset.f;document.querySelectorAll('.filters button').forEach(x=>x.classList.toggle('on',x===b));renderHist()});
 /* =================== pestañas e inicio =================== */
-function tab(n){for(const [t,id] of [['crear','p-crear'],['img','p-img'],['hist','p-hist'],['aj','p-aj']]){$(id).classList.toggle('hide',t!==n);$('tb-'+t).classList.toggle('on',t===n)}if(n==='hist')renderHist();if(n==='img')renderImgs();if(n==='aj'){updStorage();infoMusica();infoSfx()}window.scrollTo(0,0)}
+function tab(n){for(const [t,id] of [['crear','p-crear'],['img','p-img'],['hist','p-hist'],['aj','p-aj']]){$(id).classList.toggle('hide',t!==n);$('tb-'+t).classList.toggle('on',t===n)}if(n==='hist')renderHist();if(n==='crear')renderImp();if(n==='img')renderImgs();if(n==='aj'){updStorage();infoMusica();infoSfx()}window.scrollTo(0,0)}
 $('tb-crear').onclick=()=>tab('crear');$('tb-hist').onclick=()=>tab('hist');$('tb-img').onclick=()=>tab('img');$('tb-aj').onclick=()=>tab('aj');
 function setModo(m,noRender){
   MODO=m==='flow'?'flow':m==='mix'?'mix':'anim';ls.set('ab17_modo',MODO);
@@ -2257,12 +2490,13 @@ $('md-anim').onclick=()=>setModo('anim');$('md-flow').onclick=()=>setModo('flow'
   setModo(MODO,true);loadSettings();for(const id of ['tipo','cant','tema','dur','amb','estilo']){const v=ls.get('ab17c_'+id);if(v!==null)$(id).value=v}
   try{await DB.open()}catch(e){log('No pude abrir el almacenamiento del navegador: '+e.message,'bad');return}
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-  for(const p of await allProjectsRaw())if(p.status==='produciendo'){p.status='pendiente';p.error='Se interrumpió; toca Continuar.';await saveP(p)}
+  for(const p of await allProjectsRaw())if(p.status==='produciendo'&&!p.srvJob){p.status='pendiente';p.error='Se interrumpió; toca Continuar.';await saveP(p)}
   await updPend();renderHist();renderPlan();setFormato();
-  const n=+$('pendN').textContent;if(n)log('Tienes '+n+' video(s) pendientes. Toca “Continuar pendientes”.');
+  const n=+$('pendN').textContent;if(n&&!srvBase())log('Tienes '+n+' video(s) pendientes. Toca “Continuar pendientes”.');
+  srvStart();renderImp();
 })();
 window.__t={mkProject};
 
 </script>
-<script>if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script></body>
+</body>
 </html>
