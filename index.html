@@ -2084,6 +2084,8 @@ async function srvSync(){
   try{
     const j=await (await srvFetch('/api/jobs')).json();
     SRV.ok=true;SRV.err='';SRV.info=j;SRV.all=j.jobs;SRV.byProj={};
+    if(SRV.inicio&&j.inicio&&j.inicio!==SRV.inicio){log('⚠ El servidor se reinició. Los videos que estaban en curso se retoman (las voces ya hechas no se vuelven a pagar).','bad');toast('El servidor se reinició')}
+    if(j.inicio)SRV.inicio=j.inicio;
     for(const x of j.jobs){const c=SRV.byProj[x.projId];if(!c||x.created>c.created)SRV.byProj[x.projId]=x}
     const byId=new Map(j.jobs.map(x=>[x.id,x]));let changed=false;
     for(const p of await allProjectsRaw()){
@@ -2109,7 +2111,7 @@ function paintSrv(){
     else{pan.classList.remove('hide');
       if(!SRV.ok&&SRV.err)pan.innerHTML='⚠ Sin conexión con el servidor ('+esc(SRV.err)+'). Reintentando… tus videos siguen allá.';
       else if(SRV.info){const ren=SRV.all.filter(x=>x.estado==='render'||x.estado==='preparando').length,col=SRV.all.filter(x=>x.estado==='cola').length,lis=SRV.all.filter(x=>x.estado==='listo').length;
-        pan.innerHTML='☁️ <b>Servidor</b>: '+ren+' en proceso (máx. '+SRV.info.workers+' a la vez) · '+col+' en cola'+(lis?' · '+lis+' listo(s) descargando':'');}
+        pan.innerHTML='☁️ <b>Servidor</b>: '+ren+' en proceso (máx. '+SRV.info.workers+' a la vez) · '+col+' en cola'+(lis?' · '+lis+' listo(s) descargando':'')+(SRV.inicio?' · activo hace '+fmtEta(Math.max(0,Math.round(((SRV.info.ahora||Date.now())-SRV.inicio)/1000))):'');}
       else pan.textContent='☁️ Conectando con el servidor…';}
   }
   document.querySelectorAll('.srvp[data-srv]').forEach(el=>{
