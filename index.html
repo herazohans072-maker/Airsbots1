@@ -298,7 +298,7 @@ Temáticas: organización del hogar, productividad, finanzas personales, nutrici
 Reglas: guion de 400 o 320 caracteres, cierre exacto con "Airsbots.", post de Facebook con gancho y hashtags en minúsculas (incluyendo #airsbots).`;
 
 /* =================== ajustes =================== */
-const APP_VER='29',APP_BUILD='13 dic 21:05',SRV_MIN='2.3';
+const APP_VER='30',APP_BUILD='13 dic 21:18',SRV_MIN='2.3';
 const SET_IDS=['hfQuality','hfRes','ttModo','claudeKey','claudeModel','elevenKey','elevenModel','voiceId','memoria','quality','fxQuality','gap','musicVol','musicSrc','expr','sfxOn','sfxVol','pexelsKey','srvUrl','srvToken','brain','llmModel'];
 const DEFAULTS={hfQuality:'medium',hfRes:'1k',ttModo:'borrador',claudeModel:'claude-sonnet-5-5',elevenModel:'eleven_multilingual_v2',quality:'720',fxQuality:'1',gap:'0.12',musicVol:'20',musicSrc:'gen',expr:'1',sfxOn:'1',sfxVol:'70',memoria:MEMORIA_DEF};
 function loadSettings(){for(const id of SET_IDS){const v=ls.get('ab17_'+id);$(id).value=(v!==null&&v!=='')?v:(DEFAULTS[id]||'')}}
@@ -2364,7 +2364,7 @@ async function hfGuardar(){
   const o=$('hfInfo');o.textContent='Verificando con Higgsfield (consulta gratis)…';
   try{const j=await hfApi('config',{keyId:$('hfKeyId').value,secret:$('hfSecret').value});$('hfSecret').value='';
     toast('Higgsfield conectado ✔');await hfRefresh();
-    if(j.estimacion&&j.estimacion.usd)o.innerHTML+='<br>Precio estimado: ≈ US$ '+j.estimacion.usd+' por imagen.'}
+    if(j.aviso)o.innerHTML+='<br>⚠ '+esc(j.aviso);else if(j.estimacion&&j.estimacion.usd)o.innerHTML+='<br>Precio estimado: ≈ US$ '+j.estimacion.usd+' por imagen.'}
   catch(e){o.textContent='✖ '+e.message}
 }
 async function hfDesconectar(){
