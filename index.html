@@ -97,7 +97,7 @@ details{margin-top:8px}summary{font-size:12px;color:#8fdcff;cursor:pointer}
     <input id="tema" placeholder="Ej: cómo organizar la cocina, hidratación, ahorro…">
     <div class="row">
       <div><label>Duración</label>
-        <select id="dur"><option value="normal">400 caracteres (~30 s)</option><option value="corto">320 caracteres (~24 s)</option></select></div>
+        <select id="dur"><option value="d45">45 segundos (~600 caracteres)</option><option value="d60">60 segundos (~800 caracteres)</option><option value="d90">90 segundos (~1200 caracteres)</option><option value="normal">30 segundos (~400 caracteres)</option><option value="corto">24 segundos (~320 caracteres)</option></select></div>
       <div class="only-anim"><label>Escenario</label>
         <select id="amb"><option value="auto">Que lo elija Claude</option><option>ciudad</option><option>laboratorio</option><option>espacio</option><option>oceano</option><option>bosque</option><option>desierto</option></select></div>
     </div>
@@ -314,7 +314,7 @@ Temáticas: organización del hogar, productividad, finanzas personales, nutrici
 Reglas: guion de 400 o 320 caracteres, cierre exacto con "Airsbots.", post de Facebook con gancho y hashtags en minúsculas (incluyendo #airsbots).`;
 
 /* =================== ajustes =================== */
-const APP_VER='32',APP_BUILD='14 dic 21:06',SRV_MIN='2.3';
+const APP_VER='33',APP_BUILD='14 dic 23:49',SRV_MIN='2.3';
 const SET_IDS=['hfQuality','hfRes','ttModo','claudeKey','claudeModel','elevenKey','elevenModel','voiceId','memoria','quality','fxQuality','gap','musicVol','musicSrc','expr','sfxOn','sfxVol','pexelsKey','srvUrl','srvToken','brain','llmModel'];
 const DEFAULTS={hfQuality:'medium',hfRes:'1k',ttModo:'borrador',claudeModel:'claude-sonnet-5-5',elevenModel:'eleven_multilingual_v2',quality:'720',fxQuality:'1',gap:'0.12',musicVol:'20',musicSrc:'gen',expr:'1',sfxOn:'1',sfxVol:'70',memoria:MEMORIA_DEF};
 function loadSettings(){for(const id of SET_IDS){const v=ls.get('ab17_'+id);$(id).value=(v!==null&&v!=='')?v:(DEFAULTS[id]||'')}}
@@ -366,7 +366,7 @@ function mkProject(o,flow,mix){
   lineas.forEach(l=>{l.plano='escena'});
   if(mix){lineas.forEach((l,i)=>{if(i===lineas.length-1)l.prompt='';else if(!l.prompt)l.prompt=l.texto+', escena cyberpunk cinematográfica'})}
   return {id:newId(),createdAt:Date.now(),...(mix?{modo:'mix',portada:{prompt:String(((o.portada||{}).prompt)||'').trim()},imgCount:0,coverImg:false}:{}),tipo:'curiosidad',titulo:String(o.titulo||'Sin título').trim(),gancho:String(o.gancho||o.titulo||'').trim(),
-    ambiente:AMBIENTES.includes(amb)?amb:AMBIENTES[Math.floor(Math.random()*AMBIENTES.length)],lineas,descripcion:String(o.descripcion||'').trim(),hashtags:tags,comentario:String(o.comentario||'').trim(),status:'pendiente',error:'',fav:false,dur:0,ext:''};
+    ambiente:AMBIENTES.includes(amb)?amb:AMBIENTES[Math.floor(Math.random()*AMBIENTES.length)],lineas,tesis:String(o.tesis||'').replace(/<[^>]*>/g,'').trim().slice(0,220),descripcion:String(o.descripcion||'').trim(),hashtags:tags,comentario:String(o.comentario||'').trim(),status:'pendiente',error:'',fav:false,dur:0,ext:''};
 }
 
 /* =================== ElevenLabs =================== */
@@ -383,9 +383,13 @@ function wordsFromAlign(al,text){
   return out;
 }
 const EXPR=[{stability:.5,similarity_boost:.8,style:.15,use_speaker_boost:true},{stability:.34,similarity_boost:.8,style:.45,use_speaker_boost:true},{stability:.25,similarity_boost:.8,style:.7,use_speaker_boost:true}];
-async function ttsFetch(text,voice,model,key,expr){
+let TTS_NOCTX=false;
+async function ttsFetch(text,voice,model,key,expr,ctx){
   for(let a=0;a<3;a++){
-    const r=await fetch('https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(voice)+'/with-timestamps?output_format=mp3_44100_128',{method:'POST',headers:{'xi-api-key':key,'Content-Type':'application/json'},body:JSON.stringify({text,model_id:model,voice_settings:Object.assign({speed:1.05},EXPR[expr==null?1:expr])})});
+    const body={text,model_id:model,voice_settings:Object.assign({speed:1.05},EXPR[expr==null?1:expr])};
+    if(ctx&&!TTS_NOCTX){if(ctx.prev)body.previous_text=ctx.prev;if(ctx.next)body.next_text=ctx.next} // mantiene la entonación continua entre frases
+    const r=await fetch('https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(voice)+'/with-timestamps?output_format=mp3_44100_128',{method:'POST',headers:{'xi-api-key':key,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(!r.ok&&(r.status===400||r.status===422)&&(body.previous_text||body.next_text)){TTS_NOCTX=true;a--;continue}
     if(r.ok){const j=await r.json();return {ab:b64ToAB(j.audio_base64),words:wordsFromAlign(j.alignment||j.normalized_alignment,text)}}
     if(r.status===429&&a<2){log('ElevenLabs pide esperar… reintentando');await sleep(3500);continue}
     throw new Error('ElevenLabs: '+await errText(r));
@@ -439,8 +443,21 @@ function extractJSON(txt){
   const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<0)throw new Error('sin JSON');
   return JSON.parse(t.slice(a,b+1));
 }
-async function claudeJSON(system,user,st){
-  const msgs=[{role:'user',content:user}];
+
+// ---- revisor de guiones: detecta frases entrecortadas y relleno ----
+const GUION_PROHIBIDAS=[/pero espera/i,/aqu[ií] viene lo (mejor|grave|bueno)/i,/hay un truco/i,/casi nadie lo sabe/i,/casi todos lo notan/i,/ahora sabes/i,/te va a sorprender/i,/no vas a creer/i,/qu[ée]date hasta el final/i];
+function guionLintT(textos){
+  const L=textos.map(t=>String(t||'').trim()).filter(Boolean);if(L.length&&/^airsbots\.?$/i.test(L[L.length-1]))L.pop();
+  const is=[],pal=t=>t.split(/\s+/).filter(Boolean).length;
+  const cortas=L.filter(t=>pal(t)<5);if(cortas.length>Math.max(1,Math.floor(L.length*.12)))is.push(cortas.length+' frases con menos de 5 palabras ('+cortas.slice(0,3).map(t=>'“'+t+'”').join(', ')+')');
+  const cont=L.filter((t,i)=>i>0&&(/^[a-záéíóúñ]/.test(t)||!/[.!?…"”]$/.test(L[i-1])));if(cont.length>1)is.push('hay oraciones cortadas entre dos frases (ej. “'+(cont[0]||'').slice(0,40)+'”)');
+  const rel=[];for(const t of L)for(const r of GUION_PROHIBIDAS)if(r.test(t)){rel.push(t.slice(0,40));break}
+  if(rel.length)is.push('frases de relleno: '+rel.slice(0,3).map(t=>'“'+t+'”').join(', '));
+  const media=L.reduce((a,t)=>a+pal(t),0)/(L.length||1);if(L.length&&(media<6.5))is.push('frases demasiado cortas en promedio ('+media.toFixed(1)+' palabras)');
+  return is}
+const guionLint=p=>guionLintT((p.lineas||[]).map(l=>l.texto));
+async function claudeJSON(system,user,st,more){
+  const msgs=[{role:'user',content:user},...(more||[])];
   if(st.brain==='local'){
     if(!srvBase())throw new Error('Para usar la IA local pon la URL del servidor en Ajustes.');
     log('🧠 La IA local está escribiendo… puede tardar unos minutos.');
@@ -471,13 +488,13 @@ const FORMATOS={
 const serieTag=p=>p&&p.serie&&p.serie.n?'PARTE '+p.serie.n+'/'+p.serie.total:'';
 function FORMATO_BLK(f,serie){
   if(f==='mito')return `FORMATO OBLIGATORIO: MITO VS REALIDAD
-- Frase 1: el mito dicho como creencia común ("Creer que ... es un error."). Frase 2: "¿Mito o realidad?" o similar para abrir la duda.
-- Hacia la mitad revela la REALIDAD con un dato concreto y real. Después explica el porqué en 2 o 3 frases y termina con lo que hay que hacer distinto.
+- Frase 1: el mito dicho como creencia común ("Creer que ... es un error."). Frase 2: la realidad en una oración clara ("En realidad, ...") con el dato concreto y real.
+- Después explica el porqué en 2 o 3 frases y termina con lo que hay que hacer distinto.
 - Elige mitos muy extendidos entre personas de 35 a 60 años y que de verdad sean falsos o matizables.`;
   if(f==='quiz')return `FORMATO OBLIGATORIO: PREGUNTA ANTES DE LA RESPUESTA (quiz)
-- Frase 1: una pregunta concreta con 2 opciones ("¿Qué gasta más: A o B?"). Frase 2: invita a pensar y a responder en comentarios ("Piénsalo... y escribe tu respuesta.").
-- Frases siguientes: da una pista, genera suspenso, y revela la respuesta correcta hacia el 70% del guion con su explicación breve y un dato real.
-- Cierra con lo que aprendió el espectador y una nueva pregunta para el siguiente video.`;
+- Frase 1: una pregunta concreta con 2 opciones ("¿Qué gasta más: A o B?"). Frase 2: da una pista concreta y breve.
+- Revela la respuesta correcta hacia el 40 % del guion, con su explicación y un dato real; el resto explica el porqué.
+- Cierra con la idea que debe recordar el espectador.`;
   if(f==='pasos')return `FORMATO OBLIGATORIO: PASO A PASO / CHECKLIST GUARDABLE
 - Frase 1: promete un resultado con un número de pasos ("3 pasos para ...").
 - Cada paso es UNA frase corta que empieza con "Paso uno.", "Paso dos.", etc., con una acción concreta y medible.
@@ -507,7 +524,8 @@ async function generarGuiones(st,{tipo,cant,tema,amb,dur,formato,serie,estilo,so
   const usados=prev.slice(0,80).map(p=>p.titulo).join(' | ')||'(ninguno todavía)';
   const favs=prev.filter(p=>p.fav).slice(0,8).map(p=>'"'+p.titulo+'" (gancho: '+p.gancho+')').join(' | ');
   const cat={mezcla:'una mezcla variada de las temáticas de la memoria',hogar:'organización del hogar y productividad',finanzas:'finanzas personales y trabajo',nutricion:'nutrición y cocina',salud:'salud y bienestar, exposición solar e hidratación/agua',desarrollo:'desarrollo personal y relaciones',sostenible:'sostenibilidad y viajes',tecnologia:'tecnología',plantas:'plantas medicinales',estacional:'cambios estacionales'}[tipo];
-  const largo=dur==='corto'?'10 a 12 frases (texto narrado total cercano a 320 caracteres: entre 308 y 328)':'12 a 15 frases (texto narrado total cercano a 400 caracteres: entre 388 y 408)';
+  const DURS={corto:[320,'6 a 7'],normal:[400,'7 a 8'],d45:[600,'10 a 11'],d60:[800,'13 a 14'],d90:[1200,'19 a 21']},[car,nfr]=DURS[dur]||DURS.d45;
+  const largo=nfr+' frases (unos '+Math.round(car/13.4)+' segundos de voz; texto narrado total cercano a '+car+' caracteres: entre '+Math.round(car*.95)+' y '+Math.round(car*1.05)+')';
   const system='Eres el guionista y community manager de una página de Facebook de videos cortos con consejos y datos prácticos, '+(flow?'ilustrados con imágenes cyberpunk generadas con IA':mix?'informativos en un estudio 3D cyberpunk cuyas pantallas holográficas muestran imágenes generadas con IA (sin presentador)':estilo==='info'?'hechos de motion graphics informativos (cifras, gráficas, listas) sobre fotos reales':'puramente informativos, en un estudio 3D cyberpunk con hologramas y gráficas animadas (sin presentador)')+'. Respondes SIEMPRE y SOLO con JSON válido, sin texto antes ni después y sin bloques de código.\n\n=== MEMORIA DE LA PÁGINA ===\n'+st.memoria;
   const animBlk=`ESTILO: ESTUDIO 3D 100% INFORMATIVO (sin presentador ni personas). Cada frase aparece en un estudio 3D cyberpunk como un holograma o gráfica enorme con un titular flotante. La información es la protagonista: datos concretos, cifras, comparaciones, listas y pasos.
 Cada línea lleva:
@@ -525,7 +543,7 @@ Cada línea lleva:
 - "claves": 1 a 2 palabras MUY importantes de esa frase, escritas tal cual aparecen en "texto", cada una con un emoji relacionado: [{"w":"palabra","e":"🔥"}]. Al decirlas, la palabra aparece en grande en un panel de neón con su emoji.
 - "sfx" (opcional, máximo 3 por video, nunca en la primera ni en la última frase): sonido que suena justo después de la frase. Opciones: ${LINE_SFX.join(', ')}.
 No uses "plano" ni "gesto".`;
-  const animFmt=`{"proyectos":[{"titulo":"título corto de máx 5 palabras","gancho":"...","ambiente":"${AMBIENTES.join('|')}","lineas":[{"texto":"...","cab":"8 VASOS AL DÍA","visual":{"tipo":"numero","valor":"8","etiqueta":"vasos"},"claves":[{"w":"ocho","e":"💧"}],"sfx":"opcional"},{"texto":"...","cab":"PASOS FÁCILES","visual":{"tipo":"lista","valor":"num","items":[{"n":"Bebe al despertar","e":"☀️"},{"n":"Lleva una botella","e":"🍶"}]},"claves":[]},{"texto":"Airsbots.","visual":{"tipo":"ninguno"}}],"descripcion":"...","hashtags":["#airsbots"],"comentario":"..."}]}`;
+  const animFmt=`{"proyectos":[{"titulo":"título corto de máx 5 palabras","tesis":"una oración: lo que la persona debe recordar","gancho":"...","ambiente":"${AMBIENTES.join('|')}","lineas":[{"texto":"...","cab":"8 VASOS AL DÍA","visual":{"tipo":"numero","valor":"8","etiqueta":"vasos"},"claves":[{"w":"ocho","e":"💧"}],"sfx":"opcional"},{"texto":"...","cab":"PASOS FÁCILES","visual":{"tipo":"lista","valor":"num","items":[{"n":"Bebe al despertar","e":"☀️"},{"n":"Lleva una botella","e":"🍶"}]},"claves":[]},{"texto":"Airsbots.","visual":{"tipo":"ninguno"}}],"descripcion":"...","hashtags":["#airsbots"],"comentario":"..."}]}`;
   const infoBlk=`ESTILO: SOLO INFORMACIÓN (sin presentador). El video son motion graphics sobre fotos reales: cada frase es una "tarjeta de información" a pantalla completa que cambia rápido. La información debe ser el protagonista: datos concretos, cifras, comparaciones, listas, pasos.
 Cada línea lleva:
 - "cab": titular de 2 a 4 palabras en grande arriba de la tarjeta (el dato o idea clave de esa frase, ej. "8 VASOS AL DÍA", "ERROR COMÚN").
@@ -542,7 +560,7 @@ Cada línea lleva:
 - "claves": 1 o 2 palabras muy importantes de la frase, tal cual aparecen en "texto", con emoji: [{"w":"palabra","e":"🔥"}]. Se agrandan en los subtítulos.
 - "sfx" (opcional, máximo 3, nunca en la primera ni en la última): ${LINE_SFX.join(', ')}.
 No uses "plano" ni "gesto".`;
-  const infoFmt=`{"proyectos":[{"titulo":"título corto de máx 5 palabras","gancho":"...","ambiente":"${AMBIENTES.join('|')}","lineas":[{"texto":"...","cab":"8 VASOS AL DÍA","foto":"glass of water","visual":{"tipo":"numero","valor":"8","etiqueta":"vasos"},"claves":[{"w":"ocho","e":"💧"}]},{"texto":"...","cab":"PASOS FÁCILES","foto":"kitchen counter","visual":{"tipo":"lista","valor":"num","items":[{"n":"Bebe al despertar","e":"☀️"},{"n":"Lleva una botella","e":"🍶"}]},"claves":[]},{"texto":"Airsbots.","visual":{"tipo":"ninguno"}}],"descripcion":"...","hashtags":["#airsbots"],"comentario":"..."}]}`;
+  const infoFmt=`{"proyectos":[{"titulo":"título corto de máx 5 palabras","tesis":"una oración: lo que la persona debe recordar","gancho":"...","ambiente":"${AMBIENTES.join('|')}","lineas":[{"texto":"...","cab":"8 VASOS AL DÍA","foto":"glass of water","visual":{"tipo":"numero","valor":"8","etiqueta":"vasos"},"claves":[{"w":"ocho","e":"💧"}]},{"texto":"...","cab":"PASOS FÁCILES","foto":"kitchen counter","visual":{"tipo":"lista","valor":"num","items":[{"n":"Bebe al despertar","e":"☀️"},{"n":"Lleva una botella","e":"🍶"}]},"claves":[]},{"texto":"Airsbots.","visual":{"tipo":"ninguno"}}],"descripcion":"...","hashtags":["#airsbots"],"comentario":"..."}]}`;
   const flowBlk=FLOW_BLK(),flowFmt=FLOW_FMT();
   const fblk=FORMATO_BLK(formato,serie);
   const user=`Crea ${cant} proyecto(s) de video EDUCATIVO(s) con consejos o datos prácticos sobre ${cat}.${tema?'\nTEMA '+(formato==='serie'?'de la serie':'sugerido')+': '+tema:''}
@@ -550,17 +568,22 @@ ${fblk?'\n'+fblk+'\n':''}
 El contenido debe ENSEÑAR algo concreto y verificable (original, con valor propio: nada de frases vacías ni motivación genérica).
 ${amb!=='auto'?'ESCENARIO obligatorio para todos: '+amb:'ESCENARIO: elige el que mejor encaje con cada tema, entre: '+AMBIENTES.join(', ')+'.'}
 
-RETENCIÓN (lo más importante: el video debe retener hasta el final)
-- Frase 1 = GANCHO de máximo 7 palabras que se vea en los primeros 2 segundos: una pregunta intrigante, un dato que contradice lo que la gente cree, o una promesa concreta ("Esto pasa en tu cuerpo si…", "El error que casi todos cometemos…"). Jamás empieces con saludos ni con "Hoy vamos a hablar de".
-- Frase 2: abre un ciclo de curiosidad (algo que se responderá más adelante).
-- Hacia la mitad, una frase de re-enganche ("Pero espera…", "Y aquí viene lo mejor.") seguida de un dato sorprendente.
-- Cada frase aporta algo nuevo; ritmo rápido, sin relleno. Mezcla datos con una cifra concreta.
-- Penúltima frase: lo accionable, claro y breve. Puedes usar 1 o 2 pausas con "..." o signos ¡! solo donde den énfasis a la voz.
-- La última frase cierra con un remate que conecte con la primera (para que dé ganas de volver a verlo) y luego "Airsbots."
+CLARIDAD Y RETENCIÓN (lo más importante: el espectador debe ENTENDER el dato a la primera y por eso verlo hasta el final)
+- Antes de escribir, define la "tesis": UNA oración con lo único que la persona debe recordar (ej. "La papa verde es peligrosa por la solanina, no por el color verde; descártala si está amarga."). Todo el guion existe para explicar esa tesis.
+- ESTRUCTURA obligatoria (en este orden):
+  1. GANCHO (1 frase, máximo 10 palabras): nombra el tema y la consecuencia o la sorpresa de forma concreta. Nada de preguntas vagas ni de saludos.
+  2. RESPUESTA (1 o 2 frases): da el dato central COMPLETO y claro, con la cifra, el nombre o la causa exacta. Debe aparecer antes del 25 % del video: no hagas esperar a la persona por lo que prometió el gancho.
+  3. PORQUÉ (2 a 4 frases): el mecanismo explicado con causa y efecto, una idea por frase y con un ejemplo cotidiano.
+  4. ERROR COMÚN o DATO EXTRA (1 o 2 frases): información nueva y concreta (lo que la gente hace mal, o un dato que completa el anterior). Es el re-enganche: engancha porque APORTA algo, no porque lo anuncia.
+  5. ACCIÓN (2 o 3 frases): pasos concretos con cantidades, tiempos o temperaturas ("30 minutos", "entre 40 y 60 por ciento"), que se puedan hacer hoy.
+  6. CIERRE (1 frase de máximo 10 palabras): repite la tesis con otras palabras, fácil de recordar. Después, "Airsbots."
+- PROHIBIDO el relleno que promete sin dar: "Pero espera…", "Y aquí viene lo mejor", "Hay un truco muy simple", "Casi nadie lo sabe", "Casi todos lo notan tarde", "Ahora sabes…", "Te va a sorprender", "Quédate hasta el final". Si quieres crear intriga, hazlo con un dato concreto, nunca con una frase que anuncia un dato.
+- Cada dato debe poder entenderse solo leyendo los subtítulos, sin audio ni imagen.
 
 REGLAS DEL GUION
-- Español latino natural, hablado. ${largo}. Cada frase de 3 a 8 palabras (máximo 60 caracteres), pensada para decirse en voz alta.
-- Enfoque práctico, directo y técnico, respaldado por ciencia aplicada; solo datos reales y comprobables, útiles para la vida cotidiana de personas de 35 a 60 años. La primera frase engancha. La penúltima deja algo concreto para aplicar hoy. La ÚLTIMA frase es exactamente: "Airsbots."
+- Español latino natural, hablado. ${largo}. Cada frase es una ORACIÓN COMPLETA de 7 a 14 palabras (máximo 90 caracteres), con sujeto y verbo, que se entiende por sí sola. NUNCA cortes una oración en dos frases ("Hervir no la" / "elimina."), nunca dejes frases sueltas de 1 a 4 palabras ("Luz.", "Tapa.") y nunca empieces una frase con minúscula como continuación.
+- Cifras: solo las que estés seguro de que son reales y comprobables. Si no hay una cifra confiable, explica con precisión sin números; no inventes porcentajes, estudios ni años. Escribe las unidades en palabras ("por ciento", "grados", "minutos").
+- Enfoque práctico, directo y técnico, respaldado por ciencia aplicada, útil para la vida cotidiana de personas de 35 a 60 años. La penúltima frase deja algo concreto para aplicar hoy. La ÚLTIMA frase es exactamente: "Airsbots."
 - En salud, plantas medicinales y nutrición no prometas curas ni des diagnósticos; da información general y, si corresponde, recomienda consultar a un profesional.
 - No uses etiquetas, emojis ni paréntesis dentro de "texto".
 - No repitas temas ya usados. Títulos ya usados: ${usados}
@@ -570,14 +593,19 @@ ${flow?flowBlk:mix?animBlk+'\n\n'+MIX_BLK():estilo==='info'?infoBlk:animBlk}
 
 PUBLICACIÓN EN FACEBOOK
 - "gancho": texto de PORTADA, de 3 a 7 palabras, en MAYÚSCULAS, que genere curiosidad sin revelar la respuesta.
-- "descripcion": 2 a 4 líneas con gancho inicial, contexto breve y una pregunta o llamada a la acción. Emojis con moderación. SIN hashtags dentro.
+- "descripcion": 2 a 4 líneas: la idea central en una oración, un dato extra que el video no dijo y una pregunta genuina y específica (sin pedir "comenta", "comparte" ni "etiqueta"). Emojis con moderación. SIN hashtags dentro.
 - "hashtags": 6 a 8, empiezan con #, minúsculas, incluyendo #airsbots.
 - "comentario": una pregunta corta para dejar como primer comentario.
 
 FORMATO DE RESPUESTA (solo este JSON):
 ${flow?flowFmt:mix?animFmt.replace(/"texto":"\.\.\.","visual"/g,'"texto":"...","prompt":"...","visual"').replace('"lineas":[','"portada":{"prompt":"..."},"lineas":['):estilo==='info'?infoFmt:animFmt}`;
   if(soloPrompt)return system+'\n\n'+user;
-  const j=await claudeJSON(system,user,st);
+  let j=await claudeJSON(system,user,st);
+  try{ // revisión: si hay frases entrecortadas o relleno, se pide UNA corrección
+    const arr0=Array.isArray(j)?j:(j.proyectos||j.projects||[]),mal=arr0.map((o,i)=>[i,guionLintT((o.lineas||[]).map(l=>l.texto||l.text))]).filter(x=>x[1].length);
+    if(mal.length&&st.brain!=='local'){log('✍ Pulo el guion: '+mal.map(x=>x[1][0]).join(' · '));
+      j=await claudeJSON(system,user,st,[{role:'assistant',content:JSON.stringify(j)},{role:'user',content:'Corrige el guion y devuelve el JSON COMPLETO con el mismo formato. Problemas a corregir: '+mal.map(x=>'proyecto '+(x[0]+1)+': '+x[1].join('; ')).join(' | ')+'. Recuerda: cada frase es una oración completa de 7 a 14 palabras que se entiende sola, sin frases sueltas, sin oraciones partidas entre dos frases y sin relleno que promete un dato sin darlo; el dato central va completo en las primeras frases.'}])}
+  }catch(e){log('ℹ No pude pulir el guion: '+e.message)}
   return proyectosDesdeJSON(j,{cant,amb,formato,serie,estilo});
 }
 // convierte el JSON de la IA (Claude, IA local o Gemini pegado/subido en .txt) en proyectos de la app
@@ -1793,7 +1821,7 @@ function FLOW_BLK(){return `PROMPTS DE IMAGEN (cada frase se ilustra con UNA ima
 - La última frase ("Airsbots.") NO lleva prompt (en su lugar va el logo).
 - "claves": 1 a 2 palabras MUY importantes de esa frase, escritas tal cual aparecen en "texto" (se agrandan en los subtítulos).
 - "sfx" (opcional, máximo 3 por video, nunca en la primera ni en la última frase): sonido que suena justo después de la frase. Opciones: ${LINE_SFX.join(', ')}.`}
-function FLOW_FMT(){return `{"proyectos":[{"titulo":"título corto de máx 5 palabras","gancho":"...","ambiente":"${AMBIENTES.join('|')}","portada":{"prompt":"UNA imagen impactante del tema: sujeto grande y centrado, primer plano dramático, alto contraste, emoción de asombro, neón azul y naranja, sin texto"},"lineas":[{"texto":"...","prompt":"...","claves":["palabra"],"sfx":"opcional"},{"texto":"...","prompt":"...","claves":["palabra"]},{"texto":"Airsbots.","prompt":""}],"descripcion":"...","hashtags":["#airsbots"],"comentario":"..."}]}`}
+function FLOW_FMT(){return `{"proyectos":[{"titulo":"título corto de máx 5 palabras","tesis":"una oración: lo que la persona debe recordar","gancho":"...","ambiente":"${AMBIENTES.join('|')}","portada":{"prompt":"UNA imagen impactante del tema: sujeto grande y centrado, primer plano dramático, alto contraste, emoción de asombro, neón azul y naranja, sin texto"},"lineas":[{"texto":"...","prompt":"...","claves":["palabra"],"sfx":"opcional"},{"texto":"...","prompt":"...","claves":["palabra"]},{"texto":"Airsbots.","prompt":""}],"descripcion":"...","hashtags":["#airsbots"],"comentario":"..."}]}`}
 function mkProjectFlow(o){
   let lineas=(o.lineas||[]).map(l=>({texto:String(l.texto||l.text||'').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim(),prompt:String(l.prompt||l.imagen||'').replace(/\s+/g,' ').trim(),sfx:LINE_SFX.includes(l.sfx)?l.sfx:'',visual:mkVisual({tipo:'ninguno'}),
     claves:(Array.isArray(l.claves)?l.claves:[]).slice(0,3).map(c=>typeof c==='string'?c:String(c.w||c.p||'')).filter(Boolean)})).filter(l=>l.texto);
@@ -1806,7 +1834,7 @@ function mkProjectFlow(o){
   const pt=o.portada||{};
   return {id:newId(),createdAt:Date.now(),modo:'flow',tipo:'curiosidad',titulo:String(o.titulo||'Sin título').trim(),gancho:String(o.gancho||o.titulo||'').trim(),
     ambiente:AMBIENTES.includes(amb)?amb:AMBIENTES[Math.floor(Math.random()*AMBIENTES.length)],lineas,portada:{prompt:String(pt.prompt||pt.imagen||'').trim()},imgCount:0,coverImg:false,
-    descripcion:String(o.descripcion||'').trim(),hashtags:tags,comentario:String(o.comentario||'').trim(),status:'pendiente',error:'',fav:false,dur:0,ext:''};
+    tesis:String(o.tesis||'').replace(/<[^>]*>/g,'').trim().slice(0,220),descripcion:String(o.descripcion||'').trim(),hashtags:tags,comentario:String(o.comentario||'').trim(),status:'pendiente',error:'',fav:false,dur:0,ext:''};
 }
 /* ---------- imágenes del usuario ---------- */
 async function procImg(file){
@@ -2835,7 +2863,7 @@ async function produce(id){
       let rec=await DB.get('audio',key);
       if(!rec||rec.text!==ln.texto||rec.voice!==st.voice||rec.model!==st.elevenModel||rec.expr!==st.expr||!rec.words){
         log('   🎙 '+p.titulo+' · voz '+(i+1)+'/'+p.lineas.length);
-        const r=await ttsFetch(ln.texto,st.voice,st.elevenModel,st.elevenKey,st.expr);
+        const r=await ttsFetch(ln.texto,st.voice,st.elevenModel,st.elevenKey,st.expr,{prev:i>0?p.lineas[i-1].texto:'',next:i<p.lineas.length-1?p.lineas[i+1].texto:''});
         rec={ab:r.ab,words:r.words,text:ln.texto,voice:st.voice,model:st.elevenModel,expr:st.expr};await DB.put('audio',rec,key);try{await costVozLocal(p,ln.texto.length)}catch(e){}
       }
       recs.push({buf:await actx.decodeAudioData(rec.ab.slice(0)),words:rec.words});
@@ -2926,6 +2954,7 @@ async function importarGuiones(producir){
   errs.forEach(e=>log('✖ '+e,'bad'));avisos.forEach(e=>log('ℹ '+e));
   if(!todos.length){$('impInfo').textContent=(errs[0]?'✖ '+errs[0]:avisos[0]||'No se importó nada.');renderImp();return null}
   for(const p of todos){costEns(p).fuente='archivo';await saveP(p)}
+  for(const p of todos){const is=guionLint(p);if(is.length)log('⚠ “'+p.titulo+'”: '+is.join('; ')+'. Puedes pedirle a Gemini que lo corrija con la plantilla.','bad')}
   log('✔ '+todos.length+' guion(es) importados y guardados: '+todos.map(p=>'“'+p.titulo+'”').join(', '),'ok');
   $('impInfo').textContent='✔ '+todos.length+' guion(es) importados y guardados'+(errs.length?' · '+errs.length+' archivo(s) con error':'')+(avisos.length?' · '+avisos.length+' aviso(s)':'')+'.';
   $('impFiles').value='';$('impText').value='';
@@ -2992,7 +3021,7 @@ async function renderHist(){
      +(p.estilo==='info'?'<span class="tag">📊 Información</span>':'')+(p.formato&&p.formato!=='libre'?'<span class="tag">'+esc(FORMATOS[p.formato]||p.formato)+'</span>':'')+(p.origen?'<span class="tag">📄 '+esc(p.origen.f)+' #'+p.origen.i+(p.origen.n?'/'+p.origen.n:'')+'</span>':'')+(p.serie?'<span class="tag">📚 '+esc(p.serie.nombre)+' '+p.serie.n+'/'+p.serie.total+'</span>':'')+'<span class="tag">'+esc(p.ambiente)+'</span><span class="tag st-'+p.status+'">'+ST_TXT[p.status]+(p.status==='listo'?' · '+p.dur.toFixed(0)+' s':'')+'</span>'
      +costLine(p)+(p.error?'<div class="hint" style="color:var(--bad)">'+esc(p.error)+'</div>':'')+(busyS?'<div class="srvp wait" data-srv="'+p.id+'"><div class="bar"><i></i></div><div class="t">☁️ Consultando al servidor…</div></div>':'')
      +'<div class="acts">'+acts+'<button class="sm" data-a="fav">'+(p.fav?'★':'☆')+'</button><button class="sm danger" data-a="del">🗑</button></div>'+['facebook','tiktok'].filter(r=>p.pub&&p.pub[r]).map(r=>'<div class="hint" data-pubst="'+p.id+r+'" style="margin-top:6px">'+pubLinea(p.pub[r],r)+'</div>').join('')+'</div></div>'
-     +'<details><summary>Textos para Facebook y guion</summary><div class="fb"><b>Gancho de portada:</b> '+esc(p.gancho)+'\n\n<b>Descripción:</b>\n'+esc(p.descripcion||'(sin descripción)')+'\n\n<b>Hashtags:</b> '+esc(p.hashtags.join(' ')||'(sin hashtags)')+'\n\n<b>Primer comentario:</b> '+esc(p.comentario||'—')+'</div>'
+     +'<details><summary>Textos para Facebook y guion</summary><div class="fb">'+(p.tesis?'<b>Idea central:</b> '+esc(p.tesis)+'\n\n':'')+'<b>Gancho de portada:</b> '+esc(p.gancho)+'\n\n<b>Descripción:</b>\n'+esc(p.descripcion||'(sin descripción)')+'\n\n<b>Hashtags:</b> '+esc(p.hashtags.join(' ')||'(sin hashtags)')+'\n\n<b>Primer comentario:</b> '+esc(p.comentario||'—')+'</div>'
      +'<div class="fb">'+p.lineas.map(l=>'🤖 '+esc(l.texto)+(p.modo==='flow'?'':'  ['+esc(VRES(l.visual))+']')+(l.sfx?' 🔊 '+l.sfx:'')).join('\n')+'</div>'
      +'<div class="acts"><button class="sm" data-a="copydesc">Copiar descripción</button><button class="sm" data-a="copytags">Copiar hashtags</button><button class="sm" data-a="copycom">Copiar comentario</button></div></details>'+(fx.get(p.id)||'')+'</div>';
   }).join('');paintSrv();renderImp();
