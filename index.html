@@ -169,6 +169,7 @@ details{margin-top:8px}summary{font-size:12px;color:#8fdcff;cursor:pointer}
   <div class="filters">
     <button data-f="todos" class="on">Todos</button><button data-f="listo">Listos</button><button data-f="pend">Pendientes</button><button data-f="fav">★</button>
   </div>
+  <div id="extBar" class="card hide"></div>
   <div id="costPanel" class="card"></div>
   <div id="srvPanel" class="card hide"></div>
   <div id="hist"></div>
@@ -221,6 +222,15 @@ details{margin-top:8px}summary{font-size:12px;color:#8fdcff;cursor:pointer}
     <label>Forma de publicar</label>
     <select id="ttModo"><option value="borrador">Enviar a mi bandeja de TikTok (borrador, lo publico yo en la app)</option><option value="directo">Publicación directa (requiere que TikTok apruebe tu app)</option></select>
     <div class="acts"><button class="sm" id="btnTtGuardar">Guardar claves</button><button class="sm" id="btnTtConectar" style="background:linear-gradient(135deg,#ff2d6f,#00e5ff)">Conectar TikTok</button><button class="sm" id="btnTtProbar">Probar</button><button class="sm danger" id="btnTtDesc">Desconectar</button></div>
+  </div>
+  <div class="card">
+    <h2>⚡ Flow automático (extensión de Chrome)</h2>
+    <div class="hint">Solo en el <b>PC</b>. La extensión escribe tus prompts en Flow, espera cada imagen y se la entrega a la app en su casilla, en orden. Después la app puede producir el video sola con el servidor. Flow debe estar abierto en otra pestaña del mismo Chrome, con formato vertical 9:16 (1:1 en Mixto) y 1 imagen por prompt.</div>
+    <div class="hint" id="extInfo">Comprobando…</div>
+    <label>Pausa entre prompts (segundos, mínimo 15)</label><input id="extDelay" type="number" min="15" value="30">
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="extCover" style="width:auto"> Generar también la portada ★</label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="extAuto" style="width:auto"> Producir el video solo cuando estén todas las imágenes (necesita el servidor)</label>
+    <div class="acts"><button class="sm" id="btnExtRef">↻ Comprobar conexión</button></div>
   </div>
   <div class="card">
     <h2>🖼 Imágenes automáticas (Higgsfield)</h2>
@@ -314,7 +324,7 @@ Temáticas: organización del hogar, productividad, finanzas personales, nutrici
 Reglas: guion de 400 o 320 caracteres, cierre exacto con "Airsbots.", post de Facebook con gancho y hashtags en minúsculas (incluyendo #airsbots).`;
 
 /* =================== ajustes =================== */
-const APP_VER='33',APP_BUILD='14 dic 23:49',SRV_MIN='2.3';
+const APP_VER='34',APP_BUILD='21 dic 15:04',SRV_MIN='2.3';
 const SET_IDS=['hfQuality','hfRes','ttModo','claudeKey','claudeModel','elevenKey','elevenModel','voiceId','memoria','quality','fxQuality','gap','musicVol','musicSrc','expr','sfxOn','sfxVol','pexelsKey','srvUrl','srvToken','brain','llmModel'];
 const DEFAULTS={hfQuality:'medium',hfRes:'1k',ttModo:'borrador',claudeModel:'claude-sonnet-5-5',elevenModel:'eleven_multilingual_v2',quality:'720',fxQuality:'1',gap:'0.12',musicVol:'20',musicSrc:'gen',expr:'1',sfxOn:'1',sfxVol:'70',memoria:MEMORIA_DEF};
 function loadSettings(){for(const id of SET_IDS){const v=ls.get('ab17_'+id);$(id).value=(v!==null&&v!=='')?v:(DEFAULTS[id]||'')}}
@@ -1895,6 +1905,7 @@ async function flowBox(p,urlsOut){
    +'<div class="hint">1) Copia los prompts y genera las imágenes en Flow. 2) Pulsa “Subir imágenes” y elígelas EN ORDEN (la primera seleccionada abre el video). 3) Toca ▶ Producir.</div>'
    +'<div class="acts"><button class="sm" data-a="fall">📋 Copiar todos los prompts</button><button class="sm" data-a="fcover">📋 Prompt de portada</button></div>'
    +(HFS.ok&&srvBase()?'<div class="acts"><button class="sm" data-a="hfgen" style="background:linear-gradient(135deg,#7a5cff,#00b8ff)">✨ Generar imágenes con IA</button><button class="sm" data-a="hfall">↻ Regenerar todas</button></div><div class="hint" data-hfst="'+p.id+'">'+hfLinea(p)+'</div>':'')
+   +(EXT.ok?'<div class="acts"><button class="sm" data-a="flext" style="background:linear-gradient(135deg,#00c2a8,#0a84ff)">⚡ Generar en Flow (extensión)</button><button class="sm" data-a="flextall">↻ Regenerar todas</button></div><div class="hint" data-flst="'+p.id+'">'+extLinea(p)+'</div>':'')
    +'<div class="fplist">'+prompts+'</div>'
    +'<div class="acts"><button class="sm" data-a="fup">📷 Subir imágenes (en orden)</button><button class="sm" data-a="finvset">🔁 Invertir selección al subir: '+(flowInv()?'SÍ':'NO')+'</button><button class="sm" data-a="finv">↔ Invertir las ya subidas</button></div>'
    +'<div class="thgrid">'+th+'</div><div class="hint">Toca una miniatura para cambiar solo esa imagen. La ★ es la portada (opcional: si no la subes se usa la primera imagen).</div></details>';
@@ -2480,6 +2491,116 @@ async function hfReanudar(){ // al abrir la app: retoma lo que estaba generándo
 }
 $('btnHfGuardar').onclick=hfGuardar;$('btnHfDesc').onclick=hfDesconectar;$('btnHfRef').onclick=hfRefresh;
 
+/* ============ Flow automático: la extensión de Chrome genera las imágenes en Flow y las devuelve a la app ============ */
+const EXT={ok:false,ver:'',flow:false,cur:null,q:[],pend:{},n:0,busy:false,chain:Promise.resolve()};
+const extLs=(k,d)=>{const v=ls.get('ab17_'+k);return v===null||v===''?d:v};
+function extCall(msg,ms){return new Promise(res=>{const id=++EXT.n;EXT.pend[id]=res;window.postMessage({ab:'req',id,msg},'*');setTimeout(()=>{if(EXT.pend[id]){delete EXT.pend[id];res(null)}},ms||2500)})}
+window.addEventListener('message',e=>{
+  const d=e.data;if(e.source!==window||!d||d.ab!=='ext')return;
+  if(d.hello){extPing();return}
+  if(d.id&&EXT.pend[d.id]){const f=EXT.pend[d.id];delete EXT.pend[d.id];f(d.r);return}
+  if(d.ev)EXT.chain=EXT.chain.then(()=>extEv(d.ev)).catch(err=>log('✖ Flow: '+err.message,'bad'));
+});
+async function extPing(){
+  const r=await extCall({t:'ping'}),ok=!!(r&&r.ok&&r.ver),cambio=ok!==EXT.ok||(ok&&!!r.flow!==EXT.flow);
+  EXT.ok=ok;EXT.ver=ok?r.ver:'';EXT.flow=ok&&!!r.flow;extPaint();if(cambio&&!EXT.cur)renderHist();
+}
+function extLinea(p){
+  const c=EXT.cur;
+  if(c&&c.proj===p.id)return '⏳ Flow: '+esc(c.txt)+' · '+c.listas+' de '+c.total+' listas';
+  const f=p.fl;if(!f)return '';
+  const t=new Date(f.at||Date.now()).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
+  if(f.estado==='listo')return '✅ Flow: imágenes listas ('+t+')';
+  if(f.estado==='parcial')return '⚠ Flow: faltaron '+(f.perdidas||0)+' imagen(es). Toca “Generar en Flow” para completar solo las que faltan.';
+  if(f.estado==='detenido')return '⏹ Flow detenido. Toca “Generar en Flow” para retomar donde quedó.';
+  if(f.estado==='error')return '✖ Flow: '+esc(f.msg||'error')+' Al volver a pulsar, retoma las que faltan.';
+  return '⏳ Flow trabajando…';
+}
+function extPaint(){
+  const i=$('extInfo');
+  if(i)i.innerHTML=EXT.ok?'✔ Extensión conectada (v'+esc(EXT.ver)+') · '+(EXT.flow?'<b>Flow abierto ✔</b>':'⚠ Abre Flow en otra pestaña de este Chrome y recárgala (F5)'):'✖ No detecto la extensión. Instálala en Chrome del PC y recarga esta página (F5).';
+  const bar=$('extBar');if(!bar)return;
+  if(!EXT.ok){bar.classList.add('hide');return}
+  bar.classList.remove('hide');
+  const c=EXT.cur,pend=EXT.q.length;
+  bar.innerHTML='<b>⚡ Flow automático</b> · '+(EXT.flow?'Flow conectado ✔':'<span style="color:#ffb84d">abre Flow y recárgalo (F5)</span>')
+   +(c?'<div class="hint" style="margin:6px 0">⏳ '+esc(c.txt)+' · '+c.listas+' de '+c.total+(pend?' · '+pend+' guion(es) en espera':'')+'</div>':'')
+   +'<div class="acts" style="margin-top:6px">'+(c?'<button class="sm danger" id="btnExtStop">■ Detener</button>':'<button class="sm" id="btnExtAll" style="background:linear-gradient(135deg,#00c2a8,#0a84ff)">⚡ Generar imágenes de todos los pendientes</button>')+'</div>';
+  const a=$('btnExtAll'),s=$('btnExtStop');if(a)a.onclick=extTodos;if(s)s.onclick=extDetener;
+}
+function extLineaDom(p){document.querySelectorAll('[data-flst="'+p.id+'"]').forEach(e=>{e.innerHTML=extLinea(p)})}
+async function extTodos(){
+  const ps=(await allProjectsRaw()).filter(p=>modoOf(p)===MODO&&isFl(p)&&p.status!=='listo'&&p.status!=='produciendo'&&(p.imgCount||0)<flowN(p)).reverse();
+  if(!ps.length)return toast('No hay guiones con imágenes pendientes');
+  if(!confirm('Voy a generar las imágenes de '+ps.length+' guion(es) en Flow, uno tras otro. Gastará créditos de tu plan de Flow. ¿Continuar?'))return;
+  extGenerar(ps.map(p=>p.id));
+}
+async function extDetener(){EXT.q=[];await extCall({t:'stop'});toast('Deteniendo Flow…')}
+async function extItems(p,todas){
+  const it=[],n=flowN(p);
+  for(let i=0;i<n;i++){const r=await DB.get('audio',fKey(p.id,i));if(todas||!r||!r.blob)it.push({k:String(i),prompt:promptLinea(p.lineas[i],p.modo==='mix')})}
+  if(extLs('flowcover','1')==='1'){const c=await DB.get('audio',fKey(p.id,'c'));if(todas||!c||!c.blob)it.push({k:'c',prompt:promptCover(p)})}
+  return it;
+}
+async function extGenerar(ids,todas){
+  await extPing();
+  if(!EXT.ok)return toast('No detecto la extensión. Recarga la página (F5).');
+  if(!EXT.flow)return toast('Abre Flow en otra pestaña de este Chrome y recárgala (F5).');
+  for(const id of ids)if(!EXT.q.some(t=>t.id===id)&&!(EXT.cur&&EXT.cur.proj===id))EXT.q.push({id,todas:!!todas});
+  if(!EXT.busy)extNext();else toast('Añadido a la cola de Flow ✔');
+  extPaint();
+}
+async function extNext(){
+  const t=EXT.q.shift();
+  if(!t){EXT.busy=false;EXT.cur=null;extPaint();return}
+  EXT.busy=true;
+  const p=await DB.get('projects',t.id);if(!p||!isFl(p))return extNext();
+  const items=await extItems(p,t.todas);if(!items.length){toast('“'+p.titulo+'” ya tiene todas sus imágenes');return extNext()}
+  const job={id:'j'+Date.now(),proj:p.id,items,delay:Math.max(15,+extLs('flowdelay',30)||30)};
+  EXT.cur={job:job.id,proj:p.id,total:items.length,listas:0,perd:0,txt:'Enviando a Flow “'+p.titulo+'”…'};
+  p.fl={estado:'generando',total:items.length,at:Date.now()};await saveP(p);
+  extPaint();extLineaDom(p);
+  const r=await extCall({t:'job',job},6000);
+  if(!r||!r.ok){const m=(r&&r.error)||'La extensión no respondió.';log('✖ Flow: '+m,'bad');toast(m);EXT.q=[];EXT.busy=false;EXT.cur=null;p.fl={estado:'error',msg:m,at:Date.now()};await saveP(p);extPaint();renderHist()}
+}
+let extRt=null;
+const extRepinta=()=>{clearTimeout(extRt);extRt=setTimeout(()=>{renderHist();updPend()},900)};
+async function extEv(ev){
+  const c=EXT.cur&&EXT.cur.job===ev.job?EXT.cur:null;
+  if(ev.ev==='prog'){if(c){c.txt=(ev.fase==='envio'?'enviando ':'generando ')+(ev.k==='c'?'la portada':'la imagen '+(+ev.k+1))+' ('+ev.n+'/'+ev.total+')';extPaint();const p=await DB.get('projects',ev.proj);if(p)extLineaDom(p)}return}
+  const p=await DB.get('projects',ev.proj);if(!p)return;
+  if(ev.ev==='img'){
+    const blob=await (await fetch(ev.data)).blob(),jb=await procImg(blob);
+    await DB.put('audio',{blob:jb},fKey(p.id,ev.k==='c'?'c':+ev.k));
+    if(c)c.listas++;
+    p.fl=Object.assign(p.fl||{},{estado:'generando',at:Date.now()});await flowRecount(p);
+    extPaint();extLineaDom(p);extRepinta();return}
+  if(ev.ev==='miss'){if(c)c.perd++;log('⚠ Flow: '+ev.motivo+' (guion “'+p.titulo+'”, '+(ev.k==='c'?'portada':'imagen '+(+ev.k+1))+')','bad');return}
+  if(ev.ev==='done'||ev.ev==='err'){
+    const perdidas=ev.perdidas||0;
+    p.fl={estado:ev.ev==='err'?'error':ev.detenido?'detenido':perdidas?'parcial':'listo',perdidas,msg:ev.error||'',at:Date.now()};
+    await flowRecount(p);
+    const completo=(p.imgCount||0)>=flowN(p);
+    if(ev.ev==='err'||ev.detenido){EXT.q=[];if(ev.error){log('✖ Flow: '+ev.error,'bad');toast(ev.error)}}
+    else log('✔ Flow: “'+p.titulo+'” '+(completo?'tiene todas sus imágenes':'quedó con '+(p.imgCount||0)+' de '+flowN(p)+' imágenes'),completo?'ok':'bad');
+    if(completo&&extLs('flowauto','0')==='1'&&p.status!=='listo'&&p.status!=='produciendo'){
+      if(srvBase()){log('▶ Produciendo “'+p.titulo+'” en el servidor…','ok');runQueue([p.id]).catch(e=>log('✖ '+e.message,'bad'))}
+      else log('ℹ Para producir solo, conecta el servidor en Ajustes.')}
+    renderHist();updPend();
+    if(c){EXT.cur=null;extNext()}else extPaint();
+  }
+}
+function extInit(){
+  const d=$('extDelay'),cv=$('extCover'),au=$('extAuto'),b=$('btnExtRef');
+  if(!d)return;
+  d.value=extLs('flowdelay',30);cv.checked=extLs('flowcover','1')==='1';au.checked=extLs('flowauto','0')==='1';
+  d.onchange=()=>{const v=Math.max(15,+d.value||30);d.value=v;ls.set('ab17_flowdelay',String(v))};
+  cv.onchange=()=>ls.set('ab17_flowcover',cv.checked?'1':'0');
+  au.onchange=()=>ls.set('ab17_flowauto',au.checked?'1':'0');
+  b.onclick=extPing;
+  extPing();setInterval(extPing,12000);
+}
+
 // ===== Costos por video y saldos por API =====
 const COST_K='ab17_costos',COST={pend:0,el:null,elAt:0};
 function costLoad(){let o={};try{o=JSON.parse(ls.get(COST_K)||'{}')}catch(e){}
@@ -3037,6 +3158,7 @@ $('hist').addEventListener('click',async ev=>{
   if(a==='fav'){p.fav=!p.fav;await saveP(p);renderHist();return}
   if(a==='prod'||a==='redo'){if(a==='redo'){p.status='pendiente';await saveP(p)}if(!srvBase())await ensureAudio();await runQueue([id]);updPend();return}
   if(a==='srvcancel')return srvCancel(p);
+  if(a==='flext'||a==='flextall'){extGenerar([p.id],a==='flextall');return}
   if(a==='hfgen'||a==='hfall'){try{await hfGenerar(p,{todas:a==='hfall'})}catch(e){}return}
   if(a==='finvset'){ls.set('ab17_flowinv',flowInv()?'0':'1');toast('Invertir selección al subir: '+(flowInv()?'SÍ':'NO'));return renderHist()}
   if(a==='finv'){await flowInvertir(p);renderHist();updPend();return}
@@ -3080,7 +3202,7 @@ $('md-anim').onclick=()=>setModo('anim');$('md-flow').onclick=()=>setModo('flow'
   for(const p of await allProjectsRaw())if(p.status==='produciendo'&&!p.srvJob){p.status='pendiente';p.error='Se interrumpió; toca Continuar.';await saveP(p)}
   await updPend();renderHist();renderPlan();setFormato();
   const n=+$('pendN').textContent;if(n&&!srvBase())log('Tienes '+n+' video(s) pendientes. Toca “Continuar pendientes”.');
-  srvStart();verRefresh();costEleven().then(costPaint).catch(()=>{});setInterval(()=>costEleven().then(costPaint).catch(()=>{}),300000);renderImp();pubReanudar();pubRefresh();hfRefresh().then(()=>{hfReanudar();renderHist()});
+  srvStart();verRefresh();costEleven().then(costPaint).catch(()=>{});setInterval(()=>costEleven().then(costPaint).catch(()=>{}),300000);extInit();renderImp();pubReanudar();pubRefresh();hfRefresh().then(()=>{hfReanudar();renderHist()});
 })();
 window.__t={mkProject};
 
