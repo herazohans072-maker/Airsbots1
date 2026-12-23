@@ -23,6 +23,7 @@ textarea{min-height:120px;line-height:1.45;font-size:13px}
 .row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
 button{background:linear-gradient(135deg,var(--acc2),#ff4f7b);color:#fff;border:0;border-radius:12px;padding:13px 14px;font:inherit;font-weight:700;font-size:14px;width:100%}
 button.sec{background:#14274a;font-weight:600;font-size:13px;padding:10px 12px}
+a.sm{display:inline-block;width:auto;padding:8px 10px;font-size:12px;background:#14274a;font-weight:600;color:#fff;text-decoration:none;border-radius:10px}
 button.sm{width:auto;padding:8px 10px;font-size:12px;background:#14274a;font-weight:600}
 button.danger{background:#4a1d33}
 button:disabled{opacity:.45}
@@ -172,6 +173,7 @@ details{margin-top:8px}summary{font-size:12px;color:#8fdcff;cursor:pointer}
   <div id="extBar" class="card hide"></div>
   <div id="costPanel" class="card"></div>
   <div id="srvPanel" class="card hide"></div>
+  <div id="libPanel" class="card hide"></div>
   <div id="hist"></div>
 </section>
 
@@ -324,7 +326,7 @@ Temáticas: organización del hogar, productividad, finanzas personales, nutrici
 Reglas: guion de 400 o 320 caracteres, cierre exacto con "Airsbots.", post de Facebook con gancho y hashtags en minúsculas (incluyendo #airsbots).`;
 
 /* =================== ajustes =================== */
-const APP_VER='34',APP_BUILD='21 dic 15:04',SRV_MIN='2.3';
+const APP_VER='35',APP_BUILD='23 dic 05:51',SRV_MIN='2.3';
 const SET_IDS=['hfQuality','hfRes','ttModo','claudeKey','claudeModel','elevenKey','elevenModel','voiceId','memoria','quality','fxQuality','gap','musicVol','musicSrc','expr','sfxOn','sfxVol','pexelsKey','srvUrl','srvToken','brain','llmModel'];
 const DEFAULTS={hfQuality:'medium',hfRes:'1k',ttModo:'borrador',claudeModel:'claude-sonnet-5-5',elevenModel:'eleven_multilingual_v2',quality:'720',fxQuality:'1',gap:'0.12',musicVol:'20',musicSrc:'gen',expr:'1',sfxOn:'1',sfxVol:'70',memoria:MEMORIA_DEF};
 function loadSettings(){for(const id of SET_IDS){const v=ls.get('ab17_'+id);$(id).value=(v!==null&&v!=='')?v:(DEFAULTS[id]||'')}}
@@ -365,7 +367,7 @@ function mkVisual(v){
 }
 function mkProject(o,flow,mix){
   if(flow)return mkProjectFlow(o);
-  let lineas=(o.lineas||[]).map(l=>({texto:String(l.texto||l.text||'').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim(),visual:mkVisual(l.visual),sfx:LINE_SFX.includes(l.sfx)?l.sfx:'',plano:l.plano==='escena'?'escena':'presentador',gesto:String(l.gesto||''),prompt:String(l.prompt||l.imagen||'').replace(/\s+/g,' ').trim(),cab:String(l.cab||l.titular||'').replace(/<[^>]*>/g,'').trim().slice(0,32),foto:String(l.foto||'').replace(/[^\w\s-]/g,'').trim().slice(0,50),claves:(Array.isArray(l.claves)?l.claves:[]).slice(0,3).map(c=>typeof c==='string'?{w:c,e:''}:{w:String(c.w||c.p||''),e:limpiaEmoji(c.e||c.emoji)}).filter(c=>c.w)})).filter(l=>l.texto);
+  let lineas=(o.lineas||[]).map(l=>({texto:String(l.texto||l.text||'').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim(),visual:mkVisual(l.visual),sfx:LINE_SFX.includes(l.sfx)?l.sfx:'',plano:l.plano==='escena'?'escena':'presentador',gesto:String(l.gesto||''),prompt:String(l.prompt||l.imagen||'').replace(/\s+/g,' ').trim(),prompt2:String(l.prompt2||'').replace(/\s+/g,' ').trim(),prompt3:String(l.prompt3||'').replace(/\s+/g,' ').trim(),cab:String(l.cab||l.titular||'').replace(/<[^>]*>/g,'').trim().slice(0,32),foto:String(l.foto||'').replace(/[^\w\s-]/g,'').trim().slice(0,50),claves:(Array.isArray(l.claves)?l.claves:[]).slice(0,3).map(c=>typeof c==='string'?{w:c,e:''}:{w:String(c.w||c.p||''),e:limpiaEmoji(c.e||c.emoji)}).filter(c=>c.w)})).filter(l=>l.texto);
   {let esc=0;lineas.forEach((l,i)=>{if(i===0||i>=lineas.length-2||(l.plano==='escena'&&(esc>=(mix?5:3)||(i>0&&lineas[i-1].plano==='escena'))))l.plano='presentador';if(l.plano==='escena')esc++})}
   if(!lineas.length||!/airsbots/i.test(lineas[lineas.length-1].texto))lineas.push({texto:'Airsbots.',visual:mkVisual({tipo:'ninguno'}),sfx:'',plano:'presentador',gesto:'',claves:[]});
   else{lineas[lineas.length-1].texto='Airsbots.';lineas[lineas.length-1].sfx=''}
@@ -375,7 +377,8 @@ function mkProject(o,flow,mix){
   const amb=String(o.ambiente||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
   lineas.forEach(l=>{l.plano='escena'});
   if(mix){lineas.forEach((l,i)=>{if(i===lineas.length-1)l.prompt='';else if(!l.prompt)l.prompt=l.texto+', escena cyberpunk cinematográfica'})}
-  return {id:newId(),createdAt:Date.now(),...(mix?{modo:'mix',portada:{prompt:String(((o.portada||{}).prompt)||'').trim()},imgCount:0,coverImg:false}:{}),tipo:'curiosidad',titulo:String(o.titulo||'Sin título').trim(),gancho:String(o.gancho||o.titulo||'').trim(),
+  const por=mix?porDe(lineas):1;
+  return {id:newId(),createdAt:Date.now(),...(mix?{modo:'mix',por,portada:{prompt:String(((o.portada||{}).prompt)||'').trim()},imgCount:0,coverImg:false}:{}),tipo:'curiosidad',titulo:String(o.titulo||'Sin título').trim(),gancho:String(o.gancho||o.titulo||'').trim(),
     ambiente:AMBIENTES.includes(amb)?amb:AMBIENTES[Math.floor(Math.random()*AMBIENTES.length)],lineas,tesis:String(o.tesis||'').replace(/<[^>]*>/g,'').trim().slice(0,220),descripcion:String(o.descripcion||'').trim(),hashtags:tags,comentario:String(o.comentario||'').trim(),status:'pendiente',error:'',fav:false,dur:0,ext:''};
 }
 
@@ -456,16 +459,16 @@ function extractJSON(txt){
 
 // ---- revisor de guiones: detecta frases entrecortadas y relleno ----
 const GUION_PROHIBIDAS=[/pero espera/i,/aqu[ií] viene lo (mejor|grave|bueno)/i,/hay un truco/i,/casi nadie lo sabe/i,/casi todos lo notan/i,/ahora sabes/i,/te va a sorprender/i,/no vas a creer/i,/qu[ée]date hasta el final/i];
-function guionLintT(textos){
+function guionLintT(textos,minMedia){
   const L=textos.map(t=>String(t||'').trim()).filter(Boolean);if(L.length&&/^airsbots\.?$/i.test(L[L.length-1]))L.pop();
   const is=[],pal=t=>t.split(/\s+/).filter(Boolean).length;
   const cortas=L.filter(t=>pal(t)<5);if(cortas.length>Math.max(1,Math.floor(L.length*.12)))is.push(cortas.length+' frases con menos de 5 palabras ('+cortas.slice(0,3).map(t=>'“'+t+'”').join(', ')+')');
   const cont=L.filter((t,i)=>i>0&&(/^[a-záéíóúñ]/.test(t)||!/[.!?…"”]$/.test(L[i-1])));if(cont.length>1)is.push('hay oraciones cortadas entre dos frases (ej. “'+(cont[0]||'').slice(0,40)+'”)');
   const rel=[];for(const t of L)for(const r of GUION_PROHIBIDAS)if(r.test(t)){rel.push(t.slice(0,40));break}
   if(rel.length)is.push('frases de relleno: '+rel.slice(0,3).map(t=>'“'+t+'”').join(', '));
-  const media=L.reduce((a,t)=>a+pal(t),0)/(L.length||1);if(L.length&&(media<6.5))is.push('frases demasiado cortas en promedio ('+media.toFixed(1)+' palabras)');
+  const media=L.reduce((a,t)=>a+pal(t),0)/(L.length||1);if(L.length&&(media<(minMedia||6.5)))is.push('frases demasiado cortas en promedio ('+media.toFixed(1)+' palabras)');
   return is}
-const guionLint=p=>guionLintT((p.lineas||[]).map(l=>l.texto));
+const guionLint=p=>guionLintT((p.lineas||[]).map(l=>l.texto),p.por>1?5:6.5);
 async function claudeJSON(system,user,st,more){
   const msgs=[{role:'user',content:user},...(more||[])];
   if(st.brain==='local'){
@@ -534,7 +537,7 @@ async function generarGuiones(st,{tipo,cant,tema,amb,dur,formato,serie,estilo,so
   const usados=prev.slice(0,80).map(p=>p.titulo).join(' | ')||'(ninguno todavía)';
   const favs=prev.filter(p=>p.fav).slice(0,8).map(p=>'"'+p.titulo+'" (gancho: '+p.gancho+')').join(' | ');
   const cat={mezcla:'una mezcla variada de las temáticas de la memoria',hogar:'organización del hogar y productividad',finanzas:'finanzas personales y trabajo',nutricion:'nutrición y cocina',salud:'salud y bienestar, exposición solar e hidratación/agua',desarrollo:'desarrollo personal y relaciones',sostenible:'sostenibilidad y viajes',tecnologia:'tecnología',plantas:'plantas medicinales',estacional:'cambios estacionales'}[tipo];
-  const DURS={corto:[320,'6 a 7'],normal:[400,'7 a 8'],d45:[600,'10 a 11'],d60:[800,'13 a 14'],d90:[1200,'19 a 21']},[car,nfr]=DURS[dur]||DURS.d45;
+  const DURS={corto:[320,'6 a 7'],normal:[400,'7 a 8'],d45:[600,'10 a 11'],d60:[800,'13 a 14'],d90:[1200,'19 a 21']},DURS2={corto:[330,'9'],normal:[410,'11'],d45:[600,'16'],d60:[800,'22'],d90:[1200,'33']},[car,nfr]=((flow||mix)?DURS2:DURS)[dur]||((flow||mix)?DURS2:DURS).d45;
   const largo=nfr+' frases (unos '+Math.round(car/13.4)+' segundos de voz; texto narrado total cercano a '+car+' caracteres: entre '+Math.round(car*.95)+' y '+Math.round(car*1.05)+')';
   const system='Eres el guionista y community manager de una página de Facebook de videos cortos con consejos y datos prácticos, '+(flow?'ilustrados con imágenes cyberpunk generadas con IA':mix?'informativos en un estudio 3D cyberpunk cuyas pantallas holográficas muestran imágenes generadas con IA (sin presentador)':estilo==='info'?'hechos de motion graphics informativos (cifras, gráficas, listas) sobre fotos reales':'puramente informativos, en un estudio 3D cyberpunk con hologramas y gráficas animadas (sin presentador)')+'. Respondes SIEMPRE y SOLO con JSON válido, sin texto antes ni después y sin bloques de código.\n\n=== MEMORIA DE LA PÁGINA ===\n'+st.memoria;
   const animBlk=`ESTILO: ESTUDIO 3D 100% INFORMATIVO (sin presentador ni personas). Cada frase aparece en un estudio 3D cyberpunk como un holograma o gráfica enorme con un titular flotante. La información es la protagonista: datos concretos, cifras, comparaciones, listas y pasos.
@@ -591,7 +594,7 @@ CLARIDAD Y RETENCIÓN (lo más importante: el espectador debe ENTENDER el dato a
 - Cada dato debe poder entenderse solo leyendo los subtítulos, sin audio ni imagen.
 
 REGLAS DEL GUION
-- Español latino natural, hablado. ${largo}. Cada frase es una ORACIÓN COMPLETA de 7 a 14 palabras (máximo 90 caracteres), con sujeto y verbo, que se entiende por sí sola. NUNCA cortes una oración en dos frases ("Hervir no la" / "elimina."), nunca dejes frases sueltas de 1 a 4 palabras ("Luz.", "Tapa.") y nunca empieces una frase con minúscula como continuación.
+${(flow||mix)?'- Cada frase se ilustra con DOS imágenes y el video cambia de imagen a mitad de la frase, así que habrá unas '+(parseInt(nfr)*2)+' imágenes. Por eso las frases son cortas. Las cantidades de frases indicadas en la estructura se reparten proporcionalmente dentro del total pedido.\n':""}- Español latino natural, hablado. ${largo}. Cada frase es una ORACIÓN COMPLETA de ${(flow||mix)?'6 a 10 palabras (máximo 62 caracteres): frases CORTAS y directas, una sola idea cada una':'7 a 14 palabras (máximo 90 caracteres)'}, con sujeto y verbo, que se entiende por sí sola. NUNCA cortes una oración en dos frases ("Hervir no la" / "elimina."), nunca dejes frases sueltas de 1 a 4 palabras ("Luz.", "Tapa.") y nunca empieces una frase con minúscula como continuación.
 - Cifras: solo las que estés seguro de que son reales y comprobables. Si no hay una cifra confiable, explica con precisión sin números; no inventes porcentajes, estudios ni años. Escribe las unidades en palabras ("por ciento", "grados", "minutos").
 - Enfoque práctico, directo y técnico, respaldado por ciencia aplicada, útil para la vida cotidiana de personas de 35 a 60 años. La penúltima frase deja algo concreto para aplicar hoy. La ÚLTIMA frase es exactamente: "Airsbots."
 - En salud, plantas medicinales y nutrición no prometas curas ni des diagnósticos; da información general y, si corresponde, recomienda consultar a un profesional.
@@ -608,11 +611,11 @@ PUBLICACIÓN EN FACEBOOK
 - "comentario": una pregunta corta para dejar como primer comentario.
 
 FORMATO DE RESPUESTA (solo este JSON):
-${flow?flowFmt:mix?animFmt.replace(/"texto":"\.\.\.","visual"/g,'"texto":"...","prompt":"...","visual"').replace('"lineas":[','"portada":{"prompt":"..."},"lineas":['):estilo==='info'?infoFmt:animFmt}`;
+${flow?flowFmt:mix?animFmt.replace(/"texto":"\.\.\.","visual"/g,'"texto":"...","prompt":"...","prompt2":"...","visual"').replace('"lineas":[','"portada":{"prompt":"..."},"lineas":['):estilo==='info'?infoFmt:animFmt}`;
   if(soloPrompt)return system+'\n\n'+user;
   let j=await claudeJSON(system,user,st);
   try{ // revisión: si hay frases entrecortadas o relleno, se pide UNA corrección
-    const arr0=Array.isArray(j)?j:(j.proyectos||j.projects||[]),mal=arr0.map((o,i)=>[i,guionLintT((o.lineas||[]).map(l=>l.texto||l.text))]).filter(x=>x[1].length);
+    const arr0=Array.isArray(j)?j:(j.proyectos||j.projects||[]),mal=arr0.map((o,i)=>[i,guionLintT((o.lineas||[]).map(l=>l.texto||l.text),(flow||mix)?5:6.5)]).filter(x=>x[1].length);
     if(mal.length&&st.brain!=='local'){log('✍ Pulo el guion: '+mal.map(x=>x[1][0]).join(' · '));
       j=await claudeJSON(system,user,st,[{role:'assistant',content:JSON.stringify(j)},{role:'user',content:'Corrige el guion y devuelve el JSON COMPLETO con el mismo formato. Problemas a corregir: '+mal.map(x=>'proyecto '+(x[0]+1)+': '+x[1].join('; ')).join(' | ')+'. Recuerda: cada frase es una oración completa de 7 a 14 palabras que se entiende sola, sin frases sueltas, sin oraciones partidas entre dos frases y sin relleno que promete un dato sin darlo; el dato central va completo en las primeras frases.'}])}
   }catch(e){log('ℹ No pude pulir el guion: '+e.message)}
@@ -1429,11 +1432,14 @@ function stickerTex(G,e){
 const HOLO_RES=window.__OFFLINE?1536:1280;
 function drawHoloTex(R,seg,lt,t,idx){
   const G=R.gl3,g=G.hg,th=R.th,W=768;g.setTransform(HOLO_RES/768,0,0,HOLO_RES/768,0,0);g.clearRect(0,0,W,W);
-  const M=R.mix,im=M&&(idx<0?(M.cover||M.imgs[0]):M.imgs[Math.min(idx,M.imgs.length-1)]);
+  const M=R.mix,por=M&&M.por||1;let k=idx,lt2=lt,flash=0;
+  if(M&&idx>=0&&por>1){const d=Math.max(.8,seg.end-seg.start),q=Math.min(por-1,Math.floor(clamp(lt/d,0,.999)*por));k=idx*por+q;lt2=lt-q*d/por;if(q>0)flash=clamp(1-lt2/.25,0,1)}
+  const im=M&&(idx<0?(M.cover||M.imgs[0]):M.imgs[Math.min(k,M.imgs.length-1)]);
   if(im){
     g.save();g.beginPath();g.roundRect(10,10,W-20,W-20,34);g.clip();
-    const z=1.06+.1*clamp(lt/3,0,1),s=Math.max(W/im.width,W/im.height)*z,w=im.width*s,h=im.height*s;
+    const z=1.06+.1*clamp(lt2/(por>1?1.6:3),0,1),s=Math.max(W/im.width,W/im.height)*z,w=im.width*s,h=im.height*s;
     g.drawImage(im,(W-w)/2+Math.sin(t*.5)*10,(W-h)/2+Math.cos(t*.4)*8,w,h);
+    if(flash>0){g.fillStyle='rgba(255,255,255,'+(.3*flash).toFixed(3)+')';g.fillRect(0,0,W,W)}
     const v=seg.visual,data=v&&['numero','dona','barras','linea','versus','lista'].includes(v.tipo);
     if(data){const gr=g.createLinearGradient(0,W*.18,0,W);gr.addColorStop(0,'rgba(3,10,26,0)');gr.addColorStop(.55,'rgba(3,10,26,.7)');gr.addColorStop(1,'rgba(3,10,26,.82)');g.fillStyle=gr;g.fillRect(0,0,W,W)}
     g.globalAlpha=.07;g.fillStyle=th.ac;for(let y=((t*40)%12);y<W;y+=12)g.fillRect(14,y,W-28,2);g.globalAlpha=1;g.restore();
@@ -1815,35 +1821,46 @@ $('imgGal').addEventListener('click',async ev=>{
 
 /* =================== MODO FLOW: guion + prompts, imágenes subidas por el usuario =================== */
 const FLOW_SUF='. Formato vertical 9:16, estilo cyberpunk cinematográfico, luces neón azul y naranja, ultra detallado, sin texto ni letras, parte inferior algo despejada para los subtítulos.';
-const flowN=p=>Math.max(1,p.lineas.length-1);
+const flowPor=p=>p&&p.por>1?Math.min(4,p.por|0):1;
+const flowN=p=>Math.max(1,(p.lineas.length-1)*flowPor(p));
+/* prompt de la imagen n.º k (0-based): cada frase puede tener varias imágenes (prompt, prompt2, prompt3…) */
+function promptImg(p,k){
+  const por=flowPor(p),l=p.lineas[Math.min(p.lineas.length-2,Math.floor(k/por))],s=k%por;
+  const t=s===0?l.prompt:(l['prompt'+(s+1)]||String(l.prompt||'').replace(/[.\s]+$/,'')+', otro ángulo, plano distinto y detalle diferente');
+  return promptLinea({prompt:t},p.modo==='mix');
+}
+const lineaDeImg=(p,k)=>Math.min(p.lineas.length-2,Math.floor(k/flowPor(p)));
 const MIX_SUF='. Imagen cuadrada 1:1, estilo cyberpunk cinematográfico, luces neón azul y naranja, ultra detallado, sujeto principal grande y centrado con bordes despejados, sin texto ni letras.';
 const promptLinea=(l,mix)=>String(l.prompt||'').replace(/[.\s]+$/,'')+(mix?MIX_SUF:FLOW_SUF);
-function MIX_BLK(){return `PROMPTS DE IMAGEN (las pantallas holográficas del estudio 3D mostrarán una imagen por frase que el usuario generará después en Flow; las imágenes se ven en un recuadro cuadrado, así que el sujeto debe quedar grande y centrado)
-- Añade a CADA línea (menos la última, "Airsbots.") el campo "prompt": descripción en español de la imagen que ilustra EXACTAMENTE lo que dice esa frase: sujeto principal concreto y centrado, acción y entorno. Varía el plano. Estilo cyberpunk cinematográfico con neón azul y naranja. Máximo 240 caracteres. Sin texto ni letras dentro de la imagen y sin nombres de personas reales ni marcas.
+function MIX_BLK(){return `PROMPTS DE IMAGEN (las pantallas holográficas del estudio 3D mostrarán DOS imágenes por frase (cambian a mitad de la frase) que el usuario generará después en Flow; las imágenes se ven en un recuadro cuadrado, así que el sujeto debe quedar grande y centrado)
+- Añade a CADA línea (menos la última, "Airsbots.") los campos "prompt" y "prompt2" (las dos imágenes de la frase, en orden, con planos DISTINTOS del mismo sujeto: nunca la misma imagen repetida). Cada uno: descripción en español de la imagen que ilustra EXACTAMENTE lo que dice esa frase: sujeto principal concreto y centrado, acción y entorno. Varía el plano. Estilo cyberpunk cinematográfico con neón azul y naranja. Máximo 240 caracteres. Sin texto ni letras dentro de la imagen y sin nombres de personas reales ni marcas.
 - Si varias frases hablan del mismo sujeto, descríbelo igual en todas para que se vea coherente.
 - Añade en el proyecto "portada":{"prompt":"..."}: UNA imagen impactante del tema (sujeto grande y centrado, primer plano dramático, neón azul y naranja, sin texto).
 - ESTE VIDEO NO LLEVA PRESENTADOR: es 100% informativo. Pon "plano":"escena" en TODAS las frases (la pantalla holográfica con la imagen se ve enorme y la información es la protagonista); ignora "gesto". Cada frase debe aportar un dato concreto. En las frases con cifra o porcentaje, el visual (numero, dona, barras…) se superpone sobre la imagen: elige visual "emoji" o "ninguno" cuando la imagen ya lo explica.`}
 const promptCoverM=p=>String((p.portada&&p.portada.prompt)||p.gancho||p.titulo).replace(/[.\s]+$/,'')+'. Imagen cuadrada 1:1, estilo cyberpunk cinematográfico, luces neón azul y naranja, composición de portada de alto impacto, sujeto grande y centrado, sin texto ni letras.';
 const promptCover=p=>p.modo==='mix'?promptCoverM(p):String((p.portada&&p.portada.prompt)||p.gancho||p.titulo).replace(/[.\s]+$/,'')+'. Formato vertical 9:16, estilo cyberpunk cinematográfico, luces neón azul y naranja, ultra detallado, composición de portada de alto impacto, sujeto grande y centrado, primer plano dramático, sin texto ni letras, parte inferior algo despejada.';
-function FLOW_BLK(){return `PROMPTS DE IMAGEN (cada frase se ilustra con UNA imagen que el usuario generará después en Flow; el video cambia de imagen en cada frase)
-- "prompt": descripción en español de la imagen que ilustra EXACTAMENTE lo que dice esa frase: sujeto principal grande y concreto, acción, entorno y tipo de plano (primer plano, picado, gran angular…). Varía el plano entre frases. Estilo cyberpunk cinematográfico con neón azul y naranja. Máximo 260 caracteres. Sin texto ni letras dentro de la imagen y sin nombres de personas reales ni marcas.
+function FLOW_BLK(){return `PROMPTS DE IMAGEN (cada frase se ilustra con DOS imágenes que el usuario generará después en Flow; el video cambia de imagen a mitad de la frase)
+- "prompt" y "prompt2": las dos imágenes de la frase, en orden. Deben ser planos DISTINTOS del mismo sujeto o idea (por ejemplo un plano general y luego un detalle en primer plano), nunca la misma imagen repetida. Cada una: descripción en español de la imagen que ilustra EXACTAMENTE lo que dice esa frase: sujeto principal grande y concreto, acción, entorno y tipo de plano (primer plano, picado, gran angular…). Varía el plano entre frases. Estilo cyberpunk cinematográfico con neón azul y naranja. Máximo 260 caracteres. Sin texto ni letras dentro de la imagen y sin nombres de personas reales ni marcas.
 - Si varias frases hablan del mismo sujeto, descríbelo igual en todas para que se vea coherente.
 - La última frase ("Airsbots.") NO lleva prompt (en su lugar va el logo).
 - "claves": 1 a 2 palabras MUY importantes de esa frase, escritas tal cual aparecen en "texto" (se agrandan en los subtítulos).
 - "sfx" (opcional, máximo 3 por video, nunca en la primera ni en la última frase): sonido que suena justo después de la frase. Opciones: ${LINE_SFX.join(', ')}.`}
-function FLOW_FMT(){return `{"proyectos":[{"titulo":"título corto de máx 5 palabras","tesis":"una oración: lo que la persona debe recordar","gancho":"...","ambiente":"${AMBIENTES.join('|')}","portada":{"prompt":"UNA imagen impactante del tema: sujeto grande y centrado, primer plano dramático, alto contraste, emoción de asombro, neón azul y naranja, sin texto"},"lineas":[{"texto":"...","prompt":"...","claves":["palabra"],"sfx":"opcional"},{"texto":"...","prompt":"...","claves":["palabra"]},{"texto":"Airsbots.","prompt":""}],"descripcion":"...","hashtags":["#airsbots"],"comentario":"..."}]}`}
+function FLOW_FMT(){return `{"proyectos":[{"titulo":"título corto de máx 5 palabras","tesis":"una oración: lo que la persona debe recordar","gancho":"...","ambiente":"${AMBIENTES.join('|')}","portada":{"prompt":"UNA imagen impactante del tema: sujeto grande y centrado, primer plano dramático, alto contraste, emoción de asombro, neón azul y naranja, sin texto"},"lineas":[{"texto":"...","prompt":"...","prompt2":"...","claves":["palabra"],"sfx":"opcional"},{"texto":"...","prompt":"...","prompt2":"...","claves":["palabra"]},{"texto":"Airsbots.","prompt":""}],"descripcion":"...","hashtags":["#airsbots"],"comentario":"..."}]}`}
+/* imágenes por frase: 3 si todas traen prompt3, 2 si todas traen prompt2, si no 1 (guiones antiguos) */
+function porDe(lineas){const L=lineas.slice(0,-1);return L.length&&L.every(l=>l.prompt2&&l.prompt3)?3:L.length&&L.every(l=>l.prompt2)?2:1}
 function mkProjectFlow(o){
-  let lineas=(o.lineas||[]).map(l=>({texto:String(l.texto||l.text||'').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim(),prompt:String(l.prompt||l.imagen||'').replace(/\s+/g,' ').trim(),sfx:LINE_SFX.includes(l.sfx)?l.sfx:'',visual:mkVisual({tipo:'ninguno'}),
+  let lineas=(o.lineas||[]).map(l=>({texto:String(l.texto||l.text||'').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim(),prompt:String(l.prompt||l.imagen||'').replace(/\s+/g,' ').trim(),prompt2:String(l.prompt2||'').replace(/\s+/g,' ').trim(),prompt3:String(l.prompt3||'').replace(/\s+/g,' ').trim(),sfx:LINE_SFX.includes(l.sfx)?l.sfx:'',visual:mkVisual({tipo:'ninguno'}),
     claves:(Array.isArray(l.claves)?l.claves:[]).slice(0,3).map(c=>typeof c==='string'?c:String(c.w||c.p||'')).filter(Boolean)})).filter(l=>l.texto);
   if(!lineas.length||!/airsbots/i.test(lineas[lineas.length-1].texto))lineas.push({texto:'Airsbots.',prompt:'',sfx:'',visual:mkVisual({tipo:'ninguno'}),claves:[]});
   else{const L=lineas[lineas.length-1];L.texto='Airsbots.';L.sfx='';L.prompt=''}
   lineas.forEach((l,i)=>{if(i<lineas.length-1&&!l.prompt)l.prompt=l.texto+', escena cyberpunk cinematográfica'});
+  const por=porDe(lineas);
   let tags=Array.isArray(o.hashtags)?o.hashtags:String(o.hashtags||'').split(/\s+/);
   tags=tags.map(t=>String(t).trim().replace(/\s+/g,'')).filter(Boolean).map(t=>(t[0]==='#'?t:'#'+t).toLowerCase());if(!tags.includes('#airsbots'))tags.push('#airsbots');
   const amb=String(o.ambiente||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
   const pt=o.portada||{};
   return {id:newId(),createdAt:Date.now(),modo:'flow',tipo:'curiosidad',titulo:String(o.titulo||'Sin título').trim(),gancho:String(o.gancho||o.titulo||'').trim(),
-    ambiente:AMBIENTES.includes(amb)?amb:AMBIENTES[Math.floor(Math.random()*AMBIENTES.length)],lineas,portada:{prompt:String(pt.prompt||pt.imagen||'').trim()},imgCount:0,coverImg:false,
+    ambiente:AMBIENTES.includes(amb)?amb:AMBIENTES[Math.floor(Math.random()*AMBIENTES.length)],lineas,por,portada:{prompt:String(pt.prompt||pt.imagen||'').trim()},imgCount:0,coverImg:false,
     tesis:String(o.tesis||'').replace(/<[^>]*>/g,'').trim().slice(0,220),descripcion:String(o.descripcion||'').trim(),hashtags:tags,comentario:String(o.comentario||'').trim(),status:'pendiente',error:'',fav:false,dur:0,ext:''};
 }
 /* ---------- imágenes del usuario ---------- */
@@ -1858,7 +1875,7 @@ async function loadFlowImgs(p){
   const imgs=[];
   for(let i=0;i<flowN(p);i++){const r=await DB.get('audio',fKey(p.id,i));if(!r||!r.blob)throw new Error('Faltan imágenes: sube las '+flowN(p)+' imágenes en el Historial (falta la n.º '+(i+1)+').');imgs.push(await createImageBitmap(r.blob))}
   const c=await DB.get('audio',fKey(p.id,'c'));
-  return {imgs,cover:c&&c.blob?await createImageBitmap(c.blob):null};
+  return {imgs,cover:c&&c.blob?await createImageBitmap(c.blob):null,por:flowPor(p)};
 }
 /* ---------- dibujo del video con imágenes ---------- */
 function drawCoverFit(g,im,zoom,px,py){const s=Math.max(1080/im.width,1920/im.height)*zoom,w=im.width*s,h=im.height*s;g.drawImage(im,(1080-w)/2+px,(1920-h)/2+py,w,h)}
@@ -1877,10 +1894,14 @@ function drawSceneFlow(R,i,lt,t,sim,cover){
   if(cover){drawCoverFit(g,F.cover||F.imgs[0],1.0,0,0)}
   else{
     const bt=beatInfo(R,t),dur=seg.end-seg.start+R.gap,bs=R.bpm?60/R.bpm:.6;
-    let ct=1e9;if(dur>2.3){ct=dur*.5;if(R.bpm){const b0=seg.start+R.cover;ct=Math.ceil((b0+ct)/bs)*bs-b0}if(ct>dur-.5)ct=1e9}
-    const kb=KB[i%4],im=F.imgs[Math.min(i,F.imgs.length-1)];let pr,z,px,py;
+    const por=F.por||1;let sub=0,t0=0,t1=dur;
+    if(por>1){const bd=[];for(let q=1;q<por;q++){let c=dur*q/por;if(R.bpm){const b0=seg.start+R.cover;c=Math.ceil((b0+c)/bs)*bs-b0}bd.push(clamp(c,.35,Math.max(.4,dur-.35)))}
+      for(let q=0;q<bd.length;q++)if(lt>=bd[q])sub=q+1;t0=sub?bd[sub-1]:0;t1=sub<por-1?bd[sub]:dur}
+    let ct=1e9;if(por===1&&dur>2.3){ct=dur*.5;if(R.bpm){const b0=seg.start+R.cover;ct=Math.ceil((b0+ct)/bs)*bs-b0}if(ct>dur-.5)ct=1e9}
+    const ix=i*por+sub,kb=KB[ix%4],im=F.imgs[Math.min(ix,F.imgs.length-1)];let pr,z,px,py;
     if(lt>=ct){const q=clamp((lt-ct)/Math.max(.4,dur-ct),0,1);z=1.3+.08*q;px=-kb[2]*70*(1-q)+kb[2]*40*q;py=-kb[3]*70;cutAge=lt-ct}
-    else{pr=clamp(lt/Math.min(dur,ct),0,1);const e=pr*pr*(3-2*pr);z=lerp(kb[0],kb[1],e);px=kb[2]*70*e;py=kb[3]*70*e}
+    else{pr=clamp((lt-t0)/Math.max(.3,Math.min(t1,ct)-t0),0,1);const e=pr*pr*(3-2*pr);z=lerp(kb[0],kb[1],e);px=kb[2]*70*e;py=kb[3]*70*e}
+    if(sub>0)cutAge=Math.min(cutAge,lt-t0);
     z+=.018*bt.pulse+(i===0&&lt<.4?.08*(1-lt/.4):0);
     drawCoverFit(g,im,z,px,py);R.cutAge=Math.min(cutAge,lt);R.pulse=bt.pulse;
   }
@@ -1900,7 +1921,8 @@ async function flowBox(p,urlsOut){
   for(let i=0;i<n;i++){const r=await DB.get('audio',fKey(p.id,i));let inner='<b>'+(i+1)+'</b><i>+</i>';if(r&&r.blob){const u=URL.createObjectURL(r.blob);urlsOut.push(u);inner='<img src="'+u+'"><b>'+(i+1)+'</b>'}th+='<button class="th" data-a="fslot" data-i="'+i+'">'+inner+'</button>'}
   const c=await DB.get('audio',fKey(p.id,'c'));let ci='<b>★</b><i>+</i>';if(c&&c.blob){const u=URL.createObjectURL(c.blob);urlsOut.push(u);ci='<img src="'+u+'"><b>★</b>'}
   th+='<button class="th" data-a="fupc">'+ci+'</button>';
-  const prompts=p.lineas.slice(0,-1).map((l,i)=>'<div class="fp"><b>'+(i+1)+'. '+esc(l.texto)+'</b><br><span>'+esc(l.prompt)+'</span> <button class="sm" data-a="fone" data-i="'+i+'">📋</button></div>').join('');
+  const por=flowPor(p);let prompts='';
+  for(let k=0;k<n;k++){const l=p.lineas[lineaDeImg(p,k)],s=k%por;prompts+='<div class="fp"><b>'+(k+1)+'. '+(s===0?esc(l.texto):'<span style="font-weight:400">↳ misma frase, plano '+(s+1)+'</span>')+'</b><br><span>'+esc(promptImg(p,k).slice(0,300))+'</span> <button class="sm" data-a="fone" data-i="'+k+'">📋</button></div>'}
   return '<details class="flowbox"'+(done?'':' open')+'><summary>🖼 Prompts e imágenes de Flow · '+(p.imgCount||0)+'/'+n+(p.coverImg?' + portada':'')+'</summary>'
    +'<div class="hint">1) Copia los prompts y genera las imágenes en Flow. 2) Pulsa “Subir imágenes” y elígelas EN ORDEN (la primera seleccionada abre el video). 3) Toca ▶ Producir.</div>'
    +'<div class="acts"><button class="sm" data-a="fall">📋 Copiar todos los prompts</button><button class="sm" data-a="fcover">📋 Prompt de portada</button></div>'
@@ -2176,16 +2198,50 @@ async function srvCancel(p){
   try{if(p.srvJob)await srvFetch('/api/job/'+p.srvJob+'/cancel',{method:'POST'})}catch(e){log('✖ '+e.message,'bad')}
   await srvSync();
 }
-async function srvDownload(job,p){
-  DLING.add(job.id);
-  try{
-    const vb=await (await srvFetch('/api/job/'+job.id+'/video')).blob(),cb=await (await srvFetch('/api/job/'+job.id+'/portada')).blob();
-    await DB.put('videos',{id:p.id,blob:vb,cover:cb,ext:'mp4',dur:job.dur});
-    const q=await DB.get('projects',p.id);if(q){q.status='listo';q.dur=job.dur;q.ext='mp4';q.error='';q.srvJob='';try{costVozServer(q,job)}catch(e){}await saveP(q)}
-    srvFetch('/api/job/'+job.id,{method:'DELETE'}).catch(()=>{});
-    toast('✔ Video HD listo: '+p.titulo);
-  }catch(e){log('✖ No pude descargar “'+p.titulo+'”: '+e.message+' (reintento en unos segundos)','bad')}
-  DLING.delete(job.id);renderHist();updPend();
+/* ---- descarga de videos listos: de uno en uno, con progreso, reanudable y sin colgarse ---- */
+const DLQ=[],DLP={},DLFAIL={},sleepMs=ms=>new Promise(r=>setTimeout(r,ms));
+let dlRun=false;
+function srvDownload(job,p){if(DLING.has(job.id))return;DLING.add(job.id);DLQ.push({job,p});dlPump()}
+async function dlPump(){
+  if(dlRun)return;dlRun=true;
+  while(DLQ.length){
+    const {job,p}=DLQ[0];let ok=false;
+    try{ok=await dlUno(job,p)}catch(e){log('✖ Descarga de “'+p.titulo+'”: '+e.message,'bad')}
+    DLQ.shift();DLING.delete(job.id);
+    if(!ok)DLFAIL[job.id]=Date.now();else{delete DLP[job.id];delete DLFAIL[job.id]}
+    renderHist();updPend();
+  }
+  dlRun=false;
+}
+async function dlUno(job,p){
+  const st=DLP[job.id]||(DLP[job.id]={chunks:[],got:0,total:job.tam||0,err:''});
+  let listo=false;
+  for(let intento=0;intento<8&&!listo;intento++){
+    const ctl=new AbortController();let timer;const rearma=()=>{clearTimeout(timer);timer=setTimeout(()=>ctl.abort(),40000)};
+    try{
+      rearma();
+      const r=await srvFetch('/api/job/'+job.id+'/video',{signal:ctl.signal,headers:st.got?{Range:'bytes='+st.got+'-'}:{}});
+      if(st.got&&r.status!==206){st.chunks=[];st.got=0}
+      const cl=+r.headers.get('Content-Length')||0;if(cl)st.total=(r.status===206?st.got:0)+cl;
+      const rd=r.body.getReader();
+      for(;;){const x=await rd.read();if(x.done)break;st.chunks.push(x.value);st.got+=x.value.length;rearma();paintSrv()}
+      clearTimeout(timer);
+      if(st.total&&st.got<st.total)throw new Error('descarga incompleta');
+      listo=true;st.err='';
+    }catch(e){
+      clearTimeout(timer);st.err=e.name==='AbortError'?'sin datos durante 40 s':e.message;paintSrv();
+      log('⚠ “'+p.titulo+'”: '+st.err+'. Reanudo desde '+(st.got/1e6).toFixed(1)+' MB (intento '+(intento+1)+' de 8).','bad');
+      if(/^Servidor 40[134]/.test(e.message)){st.err=e.message;return false}
+      await sleepMs(4000);
+    }
+  }
+  if(!listo)return false;
+  const vb=new Blob(st.chunks,{type:'video/mp4'});let cb=null;
+  try{cb=await (await srvFetch('/api/job/'+job.id+'/portada')).blob()}catch(e){}
+  await DB.put('videos',{id:p.id,blob:vb,cover:cb||undefined,ext:'mp4',dur:job.dur});
+  const q=await DB.get('projects',p.id);if(q){q.status='listo';q.dur=job.dur;q.ext='mp4';q.error='';q.srvJob='';q.doneAt=job.created;q.srvVideo=job.id;try{costVozServer(q,job)}catch(e){}await saveP(q)}
+  toast('✔ Video HD listo: '+p.titulo);
+  return true;
 }
 let srvBusy=false;
 async function srvSync(){
@@ -2204,7 +2260,7 @@ async function srvSync(){
         if(p.status==='produciendo'){p.status='error';p.error='El servidor ya no tiene este trabajo (se borró o pasó mucho tiempo). Vuelve a producirlo.';p.srvJob='';await saveP(p);changed=true}
         continue;
       }
-      if(x.estado==='listo'){if(!DLING.has(x.id))srvDownload(x,p)}
+      if(x.estado==='listo'){if(!DLING.has(x.id)&&!(DLFAIL[x.id]&&Date.now()-DLFAIL[x.id]<90000))srvDownload(x,p)}
       else if(x.estado==='error'){p.status='error';p.error='Servidor: '+(x.error||'falló el render');p.srvJob='';await saveP(p);srvFetch('/api/job/'+x.id,{method:'DELETE'}).catch(()=>{});changed=true}
       else if(x.estado==='cancelado'){p.status='pendiente';p.error='Cancelado.';p.srvJob='';await saveP(p);srvFetch('/api/job/'+x.id,{method:'DELETE'}).catch(()=>{});changed=true}
       else if(p.status!=='produciendo'){p.status='produciendo';await saveP(p);changed=true}
@@ -2212,7 +2268,7 @@ async function srvSync(){
     for(const p of projs){ // re-enlaza videos que el servidor sigue trabajando aunque la app perdió el vínculo
       if(p.srvJob)continue;const x=SRV.byProj[p.id];if(!x)continue;
       if(['cola','preparando','render'].includes(x.estado)){p.srvJob=x.id;p.status='produciendo';p.error='';await saveP(p);changed=true;log('🔗 Reconecté “'+p.titulo+'” con el servidor (estaba renderizando).','ok')}
-      else if(x.estado==='listo'&&p.status!=='listo'){p.srvJob=x.id;p.status='produciendo';await saveP(p);changed=true;if(!DLING.has(x.id))srvDownload(x,p)}
+      else if(x.estado==='listo'&&p.status!=='listo'&&x.created>(p.doneAt||0)){p.srvJob=x.id;p.status='produciendo';await saveP(p);changed=true;if(!DLING.has(x.id))srvDownload(x,p)}
     }
     if(changed){renderHist();updPend()}
   }catch(e){SRV.ok=false;SRV.err=e.message}
@@ -2237,15 +2293,44 @@ function paintSrv(){
     else if(x.estado==='cola'){txt='⏳ En cola · puesto '+x.pos+' de '+(SRV.info?SRV.info.cola:'?');wait=true}
     else if(x.estado==='preparando'){txt='🎙 '+(x.msg||'Preparando voces y escenas…');wait=true}
     else if(x.estado==='render'){pct=x.prog*100;txt='🎬 Renderizando '+Math.round(pct)+'%'+(x.eta?' · faltan ~'+fmtEta(x.eta):'')}
-    else if(x.estado==='listo'){txt='⬇ Descargando el video…';pct=100}
+    else if(x.estado==='listo'){const d=DLP[x.id];if(d&&d.got){pct=d.total?d.got/d.total*100:50;txt='⬇ Descargando '+(d.total?Math.round(pct)+'% · ':'')+(d.got/1e6).toFixed(1)+(d.total?' de '+(d.total/1e6).toFixed(1):'')+' MB'+(d.err?' · reintentando ('+d.err+')':'')}else if(DLING.has(x.id)){txt='⬇ Iniciando la descarga…';pct=3}else if(DLFAIL[x.id]){txt='⚠ No pude bajarlo: '+(DLP[x.id]&&DLP[x.id].err||'error')+'. Reintento solo; mientras, usa ☁️ Videos en el servidor → Descargar.';wait=true}else{txt='⬇ En cola de descarga…';pct=1}}
     else{txt=x.estado;wait=true}
     el.classList.toggle('wait',wait);bar.style.width=wait?'':pct+'%';t.textContent=txt;
   });
+  libPaint();
 }
+/* ---- ☁️ Videos en el servidor: se ven y se bajan desde cualquier dispositivo (PC o celular) ---- */
+let libSig='';
+function libPaint(force){
+  const box=$('libPanel');if(!box)return;
+  if(!srvBase()||!SRV.ok){box.classList.add('hide');return}
+  const L=SRV.all.filter(x=>x.estado==='listo').sort((a,b)=>(b.ended||b.created)-(a.ended||a.created));
+  if(!L.length){box.classList.add('hide');libSig='';return}
+  const sig=L.map(x=>x.id).join();if(sig===libSig&&!force)return;libSig=sig;
+  const d0=box.querySelector('details'),abierto=d0?d0.open:false,tk=encodeURIComponent($('srvToken').value.trim()),B=srvBase();
+  box.classList.remove('hide');
+  box.innerHTML='<details'+(abierto?' open':'')+'><summary><b>☁️ Videos en el servidor ('+L.length+')</b> · bájalos desde cualquier dispositivo</summary>'
+   +'<div class="hint">Aquí están todos los videos ya renderizados, hechos desde el PC o el celular. “Descargar” los guarda como archivo en este dispositivo. El servidor los conserva unos días y luego los borra solo.</div>'
+   +'<div style="max-height:420px;overflow:auto">'+L.map(x=>{
+     const f=new Date(x.ended||x.created).toLocaleString('es',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),u=B+'/api/job/'+x.id;
+     return '<div class="fp" style="margin:8px 0"><b>'+esc(x.titulo)+'</b><br><span>'+f+' · '+Math.round(x.dur||0)+' s · '+((x.tam||0)/1e6).toFixed(1)+' MB</span><div class="acts" style="margin-top:6px">'
+      +'<a class="sm" href="'+u+'/video?dl=1&t='+tk+'" download>⬇ Descargar</a>'
+      +'<a class="sm" href="'+u+'/video?t='+tk+'" target="_blank" rel="noopener">▶ Ver</a>'
+      +'<a class="sm" href="'+u+'/portada?dl=1&t='+tk+'" download>🖼 Portada</a>'
+      +(x.meta&&(x.meta.descripcion||x.meta.hashtags&&x.meta.hashtags.length)?'<button class="sm" data-lib="txt" data-id="'+x.id+'">📋 Texto Facebook</button>':'')
+      +'<button class="sm danger" data-lib="del" data-id="'+x.id+'">🗑</button></div></div>'}).join('')+'</div></details>';
+}
+document.addEventListener('click',async ev=>{
+  const b=ev.target.closest('button[data-lib]');if(!b)return;
+  const x=(SRV.all||[]).find(j=>j.id===b.dataset.id);if(!x)return;
+  if(b.dataset.lib==='txt'){const m=x.meta||{};return copy([m.descripcion||'',(m.hashtags||[]).join(' ')].filter(Boolean).join('\n\n'),'Texto para Facebook copiado ✔')}
+  if(b.dataset.lib==='del'){if(!confirm('¿Borrar “'+x.titulo+'” del servidor? Si no lo descargaste, se pierde.'))return;
+    try{await srvFetch('/api/job/'+x.id,{method:'DELETE'});toast('Borrado del servidor');await srvSync();libPaint(true)}catch(e){toast('✖ '+e.message)}}
+});
 let srvTimer=null;
 function srvStart(){
   if(srvTimer)return;
-  srvSync();srvTimer=setInterval(()=>{if(!document.hidden)srvSync()},3000);
+  let oculto=0;srvSync();srvTimer=setInterval(()=>{if(!document.hidden||++oculto%5===0)srvSync()},3000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)srvSync()});
   $('srvUrl').addEventListener('change',()=>{srvSync();renderHist()});
 }
@@ -2451,7 +2536,7 @@ async function hfGenerar(p,opt){
   const n=flowN(p),idx=[];
   for(let i=0;i<n;i++){const r=await DB.get('audio',fKey(p.id,i));if(opt.todas||!r||!r.blob)idx.push(i)}
   if(!idx.length){toast('Ya tiene todas las imágenes');return}
-  const prompts=idx.map(i=>({i,prompt:promptLinea(p.lineas[i],p.modo==='mix')}));
+  const prompts=idx.map(i=>({i,prompt:promptImg(p,i)}));
   const q=$('hfQuality').value||'medium',res=$('hfRes').value||'1k';
   let unit=0;try{const e=await hfApi('estimar',{aspect:hfAspect(p),resolution:res,quality:q});unit=+e.usd||0}catch(e){}
   const j=await hfApi('generar',{prompts,aspect:hfAspect(p),quality:q,resolution:res});
@@ -2538,7 +2623,7 @@ async function extTodos(){
 async function extDetener(){EXT.q=[];await extCall({t:'stop'});toast('Deteniendo Flow…')}
 async function extItems(p,todas){
   const it=[],n=flowN(p);
-  for(let i=0;i<n;i++){const r=await DB.get('audio',fKey(p.id,i));if(todas||!r||!r.blob)it.push({k:String(i),prompt:promptLinea(p.lineas[i],p.modo==='mix')})}
+  for(let i=0;i<n;i++){const r=await DB.get('audio',fKey(p.id,i));if(todas||!r||!r.blob)it.push({k:String(i),prompt:promptImg(p,i)})}
   if(extLs('flowcover','1')==='1'){const c=await DB.get('audio',fKey(p.id,'c'));if(todas||!c||!c.blob)it.push({k:'c',prompt:promptCover(p)})}
   return it;
 }
@@ -3162,8 +3247,8 @@ $('hist').addEventListener('click',async ev=>{
   if(a==='hfgen'||a==='hfall'){try{await hfGenerar(p,{todas:a==='hfall'})}catch(e){}return}
   if(a==='finvset'){ls.set('ab17_flowinv',flowInv()?'0':'1');toast('Invertir selección al subir: '+(flowInv()?'SÍ':'NO'));return renderHist()}
   if(a==='finv'){await flowInvertir(p);renderHist();updPend();return}
-  if(a==='fall')return copy(p.lineas.slice(0,-1).map((l,i)=>(i+1)+'. '+promptLinea(l,p.modo==='mix')).join('\n\n'),'Prompts copiados ✔ ('+flowN(p)+')');
-  if(a==='fone')return copy(promptLinea(p.lineas[+b.dataset.i],p.modo==='mix'),'Prompt '+(+b.dataset.i+1)+' copiado ✔');
+  if(a==='fall')return copy(Array.from({length:flowN(p)},(_,k)=>(k+1)+'. '+promptImg(p,k)).join('\n\n'),'Prompts copiados ✔ ('+flowN(p)+')');
+  if(a==='fone')return copy(promptImg(p,+b.dataset.i),'Prompt '+(+b.dataset.i+1)+' copiado ✔');
   if(a==='fcover')return copy(promptCover(p),'Prompt de portada copiado ✔');
   if(a==='fup'||a==='fslot'||a==='fupc'){flowTarget={id,mode:a==='fup'?'all':a==='fslot'?'slot':'cover',i:+b.dataset.i};const fi=$('fileFlow');fi.multiple=a==='fup';fi.click();return}
   if(a==='copy')return copy((p.descripcion?p.descripcion+'\n\n':'')+p.hashtags.join(' '),'Texto de Facebook copiado ✔');
