@@ -326,7 +326,7 @@ Temáticas: organización del hogar, productividad, finanzas personales, nutrici
 Reglas: guion de 400 o 320 caracteres, cierre exacto con "Airsbots.", post de Facebook con gancho y hashtags en minúsculas (incluyendo #airsbots).`;
 
 /* =================== ajustes =================== */
-const APP_VER='35',APP_BUILD='23 dic 05:51',SRV_MIN='2.3';
+const APP_VER='36',APP_BUILD='25 dic 03:13',SRV_MIN='2.9';
 const SET_IDS=['hfQuality','hfRes','ttModo','claudeKey','claudeModel','elevenKey','elevenModel','voiceId','memoria','quality','fxQuality','gap','musicVol','musicSrc','expr','sfxOn','sfxVol','pexelsKey','srvUrl','srvToken','brain','llmModel'];
 const DEFAULTS={hfQuality:'medium',hfRes:'1k',ttModo:'borrador',claudeModel:'claude-sonnet-5-5',elevenModel:'eleven_multilingual_v2',quality:'720',fxQuality:'1',gap:'0.12',musicVol:'20',musicSrc:'gen',expr:'1',sfxOn:'1',sfxVol:'70',memoria:MEMORIA_DEF};
 function loadSettings(){for(const id of SET_IDS){const v=ls.get('ab17_'+id);$(id).value=(v!==null&&v!=='')?v:(DEFAULTS[id]||'')}}
@@ -2248,7 +2248,7 @@ async function srvSync(){
   if(!srvBase()||srvBusy)return;srvBusy=true;
   try{
     const j=await (await srvFetch('/api/jobs')).json();
-    SRV.ok=true;SRV.err='';SRV.info=j;SRV.all=j.jobs;SRV.byProj={};
+    SRV.ok=true;SRV.err='';SRV.info=j;SRV.all=j.jobs;SRV.byProj={};libMetaSubir(j.jobs);
     if(SRV.inicio&&j.inicio&&j.inicio!==SRV.inicio){log('⚠ El servidor se reinició. Los videos que estaban en curso se retoman (las voces ya hechas no se vuelven a pagar).','bad');toast('El servidor se reinició')}
     if(j.inicio)SRV.inicio=j.inicio;
     for(const x of j.jobs){const c=SRV.byProj[x.projId];if(!c||x.created>c.created)SRV.byProj[x.projId]=x}
@@ -2300,13 +2300,33 @@ function paintSrv(){
   libPaint();
 }
 /* ---- ☁️ Videos en el servidor: se ven y se bajan desde cualquier dispositivo (PC o celular) ---- */
+const META_ENV={};
+async function libMetaSubir(jobs){
+  for(const x of jobs){
+    if(x.estado!=='listo'||(x.meta&&(x.meta.descripcion||x.meta.gancho))||META_ENV[x.id])continue;
+    META_ENV[x.id]=1;
+    try{const p=await DB.get('projects',x.projId);if(!p||!(p.descripcion||p.gancho||(p.hashtags||[]).length))continue;
+      await srvFetch('/api/job/'+x.id+'/meta',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({gancho:p.gancho||'',tesis:p.tesis||'',descripcion:p.descripcion||'',hashtags:p.hashtags||[],comentario:p.comentario||'',modo:p.modo||''})});
+      x.meta={gancho:p.gancho||'',descripcion:p.descripcion||'',hashtags:p.hashtags||[],comentario:p.comentario||''};libSig='';
+    }catch(e){delete META_ENV[x.id]}
+  }
+}
 let libSig='';
+function libMeta(x){
+  const m=x.meta;
+  if(!m||!(m.descripcion||m.gancho||m.comentario||(m.hashtags||[]).length))return '<div class="hint" style="margin-top:6px">Sin texto de Facebook guardado. Abre la app en el dispositivo donde creaste este video y se completará solo.</div>';
+  const campo=(k,t,v)=>v?'<div style="margin:6px 0"><b>'+t+'</b> <button class="sm" data-lib="c-'+k+'" data-id="'+x.id+'">📋 Copiar</button><div style="white-space:pre-wrap;margin-top:3px">'+esc(v)+'</div></div>':'';
+  return '<details style="margin-top:6px"><summary>📋 Texto para Facebook</summary>'
+    +campo('gancho','Texto de la portada',m.gancho)+campo('descripcion','Descripción',m.descripcion)
+    +campo('hashtags','Hashtags',(m.hashtags||[]).join(' '))+campo('comentario','Comentario fijado',m.comentario)
+    +'<div class="acts"><button class="sm" data-lib="c-todo" data-id="'+x.id+'">📋 Copiar descripción y hashtags</button></div></details>';
+}
 function libPaint(force){
   const box=$('libPanel');if(!box)return;
   if(!srvBase()||!SRV.ok){box.classList.add('hide');return}
   const L=SRV.all.filter(x=>x.estado==='listo').sort((a,b)=>(b.ended||b.created)-(a.ended||a.created));
   if(!L.length){box.classList.add('hide');libSig='';return}
-  const sig=L.map(x=>x.id).join();if(sig===libSig&&!force)return;libSig=sig;
+  const sig=L.map(x=>x.id+(x.meta&&(x.meta.descripcion||x.meta.gancho)?'m':'')).join();if(sig===libSig&&!force)return;libSig=sig;
   const d0=box.querySelector('details'),abierto=d0?d0.open:false,tk=encodeURIComponent($('srvToken').value.trim()),B=srvBase();
   box.classList.remove('hide');
   box.innerHTML='<details'+(abierto?' open':'')+'><summary><b>☁️ Videos en el servidor ('+L.length+')</b> · bájalos desde cualquier dispositivo</summary>'
@@ -2317,13 +2337,17 @@ function libPaint(force){
       +'<a class="sm" href="'+u+'/video?dl=1&t='+tk+'" download>⬇ Descargar</a>'
       +'<a class="sm" href="'+u+'/video?t='+tk+'" target="_blank" rel="noopener">▶ Ver</a>'
       +'<a class="sm" href="'+u+'/portada?dl=1&t='+tk+'" download>🖼 Portada</a>'
-      +(x.meta&&(x.meta.descripcion||x.meta.hashtags&&x.meta.hashtags.length)?'<button class="sm" data-lib="txt" data-id="'+x.id+'">📋 Texto Facebook</button>':'')
-      +'<button class="sm danger" data-lib="del" data-id="'+x.id+'">🗑</button></div></div>'}).join('')+'</div></details>';
+      +'<button class="sm danger" data-lib="del" data-id="'+x.id+'">🗑</button></div>'+libMeta(x)+'</div>'}).join('')+'</div></details>';
 }
 document.addEventListener('click',async ev=>{
   const b=ev.target.closest('button[data-lib]');if(!b)return;
   const x=(SRV.all||[]).find(j=>j.id===b.dataset.id);if(!x)return;
-  if(b.dataset.lib==='txt'){const m=x.meta||{};return copy([m.descripcion||'',(m.hashtags||[]).join(' ')].filter(Boolean).join('\n\n'),'Texto para Facebook copiado ✔')}
+  const m=x.meta||{};
+  if(b.dataset.lib==='c-todo')return copy([m.descripcion||'',(m.hashtags||[]).join(' ')].filter(Boolean).join('\n\n'),'Descripción y hashtags copiados ✔');
+  if(b.dataset.lib==='c-gancho')return copy(m.gancho||'','Texto de portada copiado ✔');
+  if(b.dataset.lib==='c-descripcion')return copy(m.descripcion||'','Descripción copiada ✔');
+  if(b.dataset.lib==='c-hashtags')return copy((m.hashtags||[]).join(' '),'Hashtags copiados ✔');
+  if(b.dataset.lib==='c-comentario')return copy(m.comentario||'','Comentario copiado ✔');
   if(b.dataset.lib==='del'){if(!confirm('¿Borrar “'+x.titulo+'” del servidor? Si no lo descargaste, se pierde.'))return;
     try{await srvFetch('/api/job/'+x.id,{method:'DELETE'});toast('Borrado del servidor');await srvSync();libPaint(true)}catch(e){toast('✖ '+e.message)}}
 });
