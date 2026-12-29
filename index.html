@@ -326,7 +326,7 @@ Temáticas: organización del hogar, productividad, finanzas personales, nutrici
 Reglas: guion de 400 o 320 caracteres, cierre exacto con "Airsbots.", post de Facebook con gancho y hashtags en minúsculas (incluyendo #airsbots).`;
 
 /* =================== ajustes =================== */
-const APP_VER='37',APP_BUILD='29 dic 02:45',SRV_MIN='2.9';
+const APP_VER='38',APP_BUILD='29 dic 07:40',SRV_MIN='2.9';
 const SET_IDS=['hfQuality','hfRes','ttModo','claudeKey','claudeModel','elevenKey','elevenModel','voiceId','memoria','quality','fxQuality','gap','musicVol','musicSrc','expr','sfxOn','sfxVol','pexelsKey','srvUrl','srvToken','brain','llmModel'];
 const DEFAULTS={hfQuality:'medium',hfRes:'1k',ttModo:'borrador',claudeModel:'claude-sonnet-5-5',elevenModel:'eleven_multilingual_v2',quality:'720',fxQuality:'1',gap:'0.12',musicVol:'20',musicSrc:'gen',expr:'1',sfxOn:'1',sfxVol:'70',memoria:MEMORIA_DEF};
 function loadSettings(){for(const id of SET_IDS){const v=ls.get('ab17_'+id);$(id).value=(v!==null&&v!=='')?v:(DEFAULTS[id]||'')}}
@@ -2686,7 +2686,10 @@ async function extEv(ev){
   if(ev.ev==='prog'){if(c){c.txt=(ev.fase==='envio'?'enviando ':'generando ')+(ev.k==='c'?'la portada':'la imagen '+(+ev.k+1))+' ('+ev.n+'/'+ev.total+')';extPaint();const p=await DB.get('projects',ev.proj);if(p)extLineaDom(p)}return}
   const p=await DB.get('projects',ev.proj);if(!p)return;
   if(ev.ev==='img'){
-    const blob=await (await fetch(ev.data)).blob(),jb=await procImg(blob);
+    const blob=await (await fetch(ev.data)).blob();
+    const bm=await createImageBitmap(blob).catch(()=>null);
+    if(!bm||Math.min(bm.width,bm.height)<150){if(c)c.perd++;log('⚠ Flow: llegó una imagen demasiado pequeña o borrosa ('+(bm?bm.width+'x'+bm.height:'ilegible')+') en “'+p.titulo+'”, '+(ev.k==='c'?'portada':'imagen '+(+ev.k+1))+'. No la guardé: usa “Generar en Flow” para repetirla.','bad');return}
+    const jb=await procImg(blob);
     await DB.put('audio',{blob:jb},fKey(p.id,ev.k==='c'?'c':+ev.k));
     if(c)c.listas++;
     p.fl=Object.assign(p.fl||{},{estado:'generando',at:Date.now()});await flowRecount(p);
