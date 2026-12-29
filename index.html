@@ -326,7 +326,7 @@ Temáticas: organización del hogar, productividad, finanzas personales, nutrici
 Reglas: guion de 400 o 320 caracteres, cierre exacto con "Airsbots.", post de Facebook con gancho y hashtags en minúsculas (incluyendo #airsbots).`;
 
 /* =================== ajustes =================== */
-const APP_VER='36',APP_BUILD='25 dic 03:13',SRV_MIN='2.9';
+const APP_VER='37',APP_BUILD='29 dic 02:45',SRV_MIN='2.9';
 const SET_IDS=['hfQuality','hfRes','ttModo','claudeKey','claudeModel','elevenKey','elevenModel','voiceId','memoria','quality','fxQuality','gap','musicVol','musicSrc','expr','sfxOn','sfxVol','pexelsKey','srvUrl','srvToken','brain','llmModel'];
 const DEFAULTS={hfQuality:'medium',hfRes:'1k',ttModo:'borrador',claudeModel:'claude-sonnet-5-5',elevenModel:'eleven_multilingual_v2',quality:'720',fxQuality:'1',gap:'0.12',musicVol:'20',musicSrc:'gen',expr:'1',sfxOn:'1',sfxVol:'70',memoria:MEMORIA_DEF};
 function loadSettings(){for(const id of SET_IDS){const v=ls.get('ab17_'+id);$(id).value=(v!==null&&v!=='')?v:(DEFAULTS[id]||'')}}
@@ -2602,6 +2602,9 @@ $('btnHfGuardar').onclick=hfGuardar;$('btnHfDesc').onclick=hfDesconectar;$('btnH
 
 /* ============ Flow automático: la extensión de Chrome genera las imágenes en Flow y las devuelve a la app ============ */
 const EXT={ok:false,ver:'',flow:false,cur:null,q:[],pend:{},n:0,busy:false,chain:Promise.resolve()};
+const extLoadQ=()=>{try{const j=JSON.parse(ls.get('ab17_extq')||'{}');return Array.isArray(j.q)?j.q.filter(t=>t&&t.id):[]}catch(e){return []}};
+const extSave=()=>{try{ls.set('ab17_extq',JSON.stringify({q:EXT.q,t:Date.now()}))}catch(e){}};
+try{EXT.bc=new BroadcastChannel('ab17ext');EXT.bc.onmessage=()=>extRepinta()}catch(e){}
 const extLs=(k,d)=>{const v=ls.get('ab17_'+k);return v===null||v===''?d:v};
 function extCall(msg,ms){return new Promise(res=>{const id=++EXT.n;EXT.pend[id]=res;window.postMessage({ab:'req',id,msg},'*');setTimeout(()=>{if(EXT.pend[id]){delete EXT.pend[id];res(null)}},ms||2500)})}
 window.addEventListener('message',e=>{
@@ -2634,8 +2637,8 @@ function extPaint(){
   const c=EXT.cur,pend=EXT.q.length;
   bar.innerHTML='<b>⚡ Flow automático</b> · '+(EXT.flow?'Flow conectado ✔':'<span style="color:#ffb84d">abre Flow y recárgalo (F5)</span>')
    +(c?'<div class="hint" style="margin:6px 0">⏳ '+esc(c.txt)+' · '+c.listas+' de '+c.total+(pend?' · '+pend+' guion(es) en espera':'')+'</div>':'')
-   +'<div class="acts" style="margin-top:6px">'+(c?'<button class="sm danger" id="btnExtStop">■ Detener</button>':'<button class="sm" id="btnExtAll" style="background:linear-gradient(135deg,#00c2a8,#0a84ff)">⚡ Generar imágenes de todos los pendientes</button>')+'</div>';
-  const a=$('btnExtAll'),s=$('btnExtStop');if(a)a.onclick=extTodos;if(s)s.onclick=extDetener;
+   +'<div class="acts" style="margin-top:6px">'+(c?'<button class="sm danger" id="btnExtStop">■ Detener</button>':(pend?'<button class="sm" id="btnExtGo" style="background:linear-gradient(135deg,#ffb84d,#ff7a00)">▶ Continuar la cola ('+pend+' guion'+(pend>1?'es':'')+')</button> ':'')+'<button class="sm" id="btnExtAll" style="background:linear-gradient(135deg,#00c2a8,#0a84ff)">⚡ Generar imágenes de todos los pendientes</button>')+'</div>';
+  const a=$('btnExtAll'),s=$('btnExtStop'),g=$('btnExtGo');if(a)a.onclick=extTodos;if(s)s.onclick=extDetener;if(g)g.onclick=extReanudar;
 }
 function extLineaDom(p){document.querySelectorAll('[data-flst="'+p.id+'"]').forEach(e=>{e.innerHTML=extLinea(p)})}
 async function extTodos(){
@@ -2644,7 +2647,8 @@ async function extTodos(){
   if(!confirm('Voy a generar las imágenes de '+ps.length+' guion(es) en Flow, uno tras otro. Gastará créditos de tu plan de Flow. ¿Continuar?'))return;
   extGenerar(ps.map(p=>p.id));
 }
-async function extDetener(){EXT.q=[];await extCall({t:'stop'});toast('Deteniendo Flow…')}
+async function extDetener(){EXT.q=[];extSave();await extCall({t:'stop'});toast('Deteniendo Flow…')}
+async function extReanudar(){await extPing();if(!EXT.ok)return toast('No detecto la extensión. Recarga la página (F5).');if(!EXT.flow)return toast('Abre Flow en otra pestaña de este Chrome y recárgala (F5).');if(EXT.busy||EXT.cur)return;extNext()}
 async function extItems(p,todas){
   const it=[],n=flowN(p);
   for(let i=0;i<n;i++){const r=await DB.get('audio',fKey(p.id,i));if(todas||!r||!r.blob)it.push({k:String(i),prompt:promptImg(p,i)})}
@@ -2656,11 +2660,12 @@ async function extGenerar(ids,todas){
   if(!EXT.ok)return toast('No detecto la extensión. Recarga la página (F5).');
   if(!EXT.flow)return toast('Abre Flow en otra pestaña de este Chrome y recárgala (F5).');
   for(const id of ids)if(!EXT.q.some(t=>t.id===id)&&!(EXT.cur&&EXT.cur.proj===id))EXT.q.push({id,todas:!!todas});
+  extSave();
   if(!EXT.busy)extNext();else toast('Añadido a la cola de Flow ✔');
   extPaint();
 }
 async function extNext(){
-  const t=EXT.q.shift();
+  const t=EXT.q.shift();extSave();
   if(!t){EXT.busy=false;EXT.cur=null;extPaint();return}
   EXT.busy=true;
   const p=await DB.get('projects',t.id);if(!p||!isFl(p))return extNext();
@@ -2675,7 +2680,9 @@ async function extNext(){
 let extRt=null;
 const extRepinta=()=>{clearTimeout(extRt);extRt=setTimeout(()=>{renderHist();updPend()},900)};
 async function extEv(ev){
-  const c=EXT.cur&&EXT.cur.job===ev.job?EXT.cur:null;
+  let c=EXT.cur&&EXT.cur.job===ev.job?EXT.cur:null;
+  /* si recargaste la página (o el aviso llegó a otra pestaña) el lote sigue en Flow: lo retomo para no perder imágenes ni la cola */
+  if(!c&&!EXT.cur&&ev.job&&ev.proj&&ev.ev!=='done'&&ev.ev!=='err'){EXT.cur={job:ev.job,proj:ev.proj,total:ev.total||0,listas:0,perd:0,txt:'Flow trabajando…'};EXT.busy=true;if(!EXT.q.length)EXT.q=extLoadQ();c=EXT.cur;extPaint()}
   if(ev.ev==='prog'){if(c){c.txt=(ev.fase==='envio'?'enviando ':'generando ')+(ev.k==='c'?'la portada':'la imagen '+(+ev.k+1))+' ('+ev.n+'/'+ev.total+')';extPaint();const p=await DB.get('projects',ev.proj);if(p)extLineaDom(p)}return}
   const p=await DB.get('projects',ev.proj);if(!p)return;
   if(ev.ev==='img'){
@@ -2683,20 +2690,21 @@ async function extEv(ev){
     await DB.put('audio',{blob:jb},fKey(p.id,ev.k==='c'?'c':+ev.k));
     if(c)c.listas++;
     p.fl=Object.assign(p.fl||{},{estado:'generando',at:Date.now()});await flowRecount(p);
-    extPaint();extLineaDom(p);extRepinta();return}
+    extPaint();extLineaDom(p);extRepinta();try{EXT.bc&&EXT.bc.postMessage('img')}catch(e){}return}
   if(ev.ev==='miss'){if(c)c.perd++;log('⚠ Flow: '+ev.motivo+' (guion “'+p.titulo+'”, '+(ev.k==='c'?'portada':'imagen '+(+ev.k+1))+')','bad');return}
   if(ev.ev==='done'||ev.ev==='err'){
     const perdidas=ev.perdidas||0;
     p.fl={estado:ev.ev==='err'?'error':ev.detenido?'detenido':perdidas?'parcial':'listo',perdidas,msg:ev.error||'',at:Date.now()};
     await flowRecount(p);
     const completo=(p.imgCount||0)>=flowN(p);
-    if(ev.ev==='err'||ev.detenido){EXT.q=[];if(ev.error){log('✖ Flow: '+ev.error,'bad');toast(ev.error)}}
+    if(ev.ev==='err'||ev.detenido){EXT.q=[];extSave();if(ev.error){log('✖ Flow: '+ev.error,'bad');toast(ev.error)}}
     else log('✔ Flow: “'+p.titulo+'” '+(completo?'tiene todas sus imágenes':'quedó con '+(p.imgCount||0)+' de '+flowN(p)+' imágenes'),completo?'ok':'bad');
     if(completo&&extLs('flowauto','0')==='1'&&p.status!=='listo'&&p.status!=='produciendo'){
       if(srvBase()){log('▶ Produciendo “'+p.titulo+'” en el servidor…','ok');runQueue([p.id]).catch(e=>log('✖ '+e.message,'bad'))}
       else log('ℹ Para producir solo, conecta el servidor en Ajustes.')}
-    renderHist();updPend();
-    if(c){EXT.cur=null;extNext()}else extPaint();
+    renderHist();updPend();try{EXT.bc&&EXT.bc.postMessage('done')}catch(e){}
+    if(!c&&!EXT.busy&&!EXT.q.length)EXT.q=extLoadQ();
+    if(c||EXT.q.length){EXT.cur=null;EXT.busy=false;extNext()}else extPaint();
   }
 }
 function extInit(){
@@ -2707,6 +2715,8 @@ function extInit(){
   cv.onchange=()=>ls.set('ab17_flowcover',cv.checked?'1':'0');
   au.onchange=()=>ls.set('ab17_flowauto',au.checked?'1':'0');
   b.onclick=extPing;
+  EXT.q=extLoadQ();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){extPing();renderHist()}});
   extPing();setInterval(extPing,12000);
 }
 
