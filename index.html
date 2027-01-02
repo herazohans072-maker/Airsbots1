@@ -229,7 +229,7 @@ details{margin-top:8px}summary{font-size:12px;color:#8fdcff;cursor:pointer}
     <h2>⚡ Flow automático (extensión de Chrome)</h2>
     <div class="hint">Solo en el <b>PC</b>. La extensión escribe tus prompts en Flow, espera cada imagen y se la entrega a la app en su casilla, en orden. Después la app puede producir el video sola con el servidor. Flow debe estar abierto en otra pestaña del mismo Chrome, con formato vertical 9:16 (1:1 en Mixto) y 1 imagen por prompt.</div>
     <div class="hint" id="extInfo">Comprobando…</div>
-    <label>Pausa entre prompts (segundos, mínimo 15)</label><input id="extDelay" type="number" min="15" value="30">
+    <label>Pausa entre prompts (segundos, mínimo 2)</label><input id="extDelay" type="number" min="2" value="3">
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="extCover" style="width:auto"> Generar también la portada ★</label>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="extAuto" style="width:auto"> Producir el video solo cuando estén todas las imágenes (necesita el servidor)</label>
     <div class="acts"><button class="sm" id="btnExtRef">↻ Comprobar conexión</button></div>
@@ -326,7 +326,7 @@ Temáticas: organización del hogar, productividad, finanzas personales, nutrici
 Reglas: guion de 400 o 320 caracteres, cierre exacto con "Airsbots.", post de Facebook con gancho y hashtags en minúsculas (incluyendo #airsbots).`;
 
 /* =================== ajustes =================== */
-const APP_VER='38',APP_BUILD='29 dic 07:40',SRV_MIN='2.9';
+const APP_VER='39',APP_BUILD='1 ene 23:50',SRV_MIN='2.9';
 const SET_IDS=['hfQuality','hfRes','ttModo','claudeKey','claudeModel','elevenKey','elevenModel','voiceId','memoria','quality','fxQuality','gap','musicVol','musicSrc','expr','sfxOn','sfxVol','pexelsKey','srvUrl','srvToken','brain','llmModel'];
 const DEFAULTS={hfQuality:'medium',hfRes:'1k',ttModo:'borrador',claudeModel:'claude-sonnet-5-5',elevenModel:'eleven_multilingual_v2',quality:'720',fxQuality:'1',gap:'0.12',musicVol:'20',musicSrc:'gen',expr:'1',sfxOn:'1',sfxVol:'70',memoria:MEMORIA_DEF};
 function loadSettings(){for(const id of SET_IDS){const v=ls.get('ab17_'+id);$(id).value=(v!==null&&v!=='')?v:(DEFAULTS[id]||'')}}
@@ -2670,7 +2670,7 @@ async function extNext(){
   EXT.busy=true;
   const p=await DB.get('projects',t.id);if(!p||!isFl(p))return extNext();
   const items=await extItems(p,t.todas);if(!items.length){toast('“'+p.titulo+'” ya tiene todas sus imágenes');return extNext()}
-  const job={id:'j'+Date.now(),proj:p.id,items,delay:Math.max(15,+extLs('flowdelay',30)||30)};
+  const job={id:'j'+Date.now(),proj:p.id,items,delay:Math.max(2,+extLs('flowdelay2',3)||3)};
   EXT.cur={job:job.id,proj:p.id,total:items.length,listas:0,perd:0,txt:'Enviando a Flow “'+p.titulo+'”…'};
   p.fl={estado:'generando',total:items.length,at:Date.now()};await saveP(p);
   extPaint();extLineaDom(p);
@@ -2713,8 +2713,8 @@ async function extEv(ev){
 function extInit(){
   const d=$('extDelay'),cv=$('extCover'),au=$('extAuto'),b=$('btnExtRef');
   if(!d)return;
-  d.value=extLs('flowdelay',30);cv.checked=extLs('flowcover','1')==='1';au.checked=extLs('flowauto','0')==='1';
-  d.onchange=()=>{const v=Math.max(15,+d.value||30);d.value=v;ls.set('ab17_flowdelay',String(v))};
+  d.value=extLs('flowdelay2',3);cv.checked=extLs('flowcover','1')==='1';au.checked=extLs('flowauto','0')==='1';
+  d.onchange=()=>{const v=Math.max(2,+d.value||3);d.value=v;ls.set('ab17_flowdelay2',String(v))};
   cv.onchange=()=>ls.set('ab17_flowcover',cv.checked?'1':'0');
   au.onchange=()=>ls.set('ab17_flowauto',au.checked?'1':'0');
   b.onclick=extPing;
